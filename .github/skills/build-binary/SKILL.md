@@ -18,7 +18,7 @@ argument-hint: '<command or package to build>'
 4. Use a plain `go build ./...` or `go build .` only as an additional package check, not as the only build validation.
 
 ## Repo Examples
-- Video app (the only command): `go build -o video.exe .`
+- Video app (the only command): `go build -o video .` (`video.exe` on Windows)
 
 The Cameras and Replays user interfaces live in `internal/cameras` and
 `internal/replays`; they are libraries with no `main` and are built as part of
