@@ -17,8 +17,8 @@ import (
 
 const (
 	usbEnabledWidth  = 100
-	usbIdentityWidth = 600
-	usbNameWidth     = 180
+	usbIdentityWidth = 220
+	usbNameWidth     = 260
 	usbShortIDWidth  = 80
 	usbCopyURLWidth  = 50
 	usbPortWidth     = 80
@@ -28,10 +28,10 @@ const (
 	usbRemoveWidth   = 80
 
 	rtspEnabledWidth   = 100
-	rtspNameWidth      = 180
+	rtspNameWidth      = 260
 	rtspShortIDWidth   = 90
 	rtspCopyURLWidth   = 50
-	rtspURLWidth       = 430
+	rtspURLWidth       = 350
 	rtspPortWidth      = 90
 	rtspTransportWidth = 100
 	rtspRestartWidth   = 80
@@ -109,7 +109,9 @@ func newUSBSourceRow(spec sourceSpec) *usbSourceRow {
 	enabledCheck := widget.NewCheck("", nil)
 	enabledCheck.SetChecked(spec.Enabled)
 	nameEntry := newPortTableEntry()
-	nameEntry.SetText(spec.Name)
+	// The same human-friendly name as the Monitoring tab; the identity column
+	// keeps the full device identifier.
+	nameEntry.SetText(monitoringCameraName(spec.Name))
 	shortIDEntry := newPortTableEntry()
 	shortIDEntry.SetText(spec.ShortID)
 	portEntry := newPortTableEntry()

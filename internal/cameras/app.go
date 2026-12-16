@@ -4006,7 +4006,7 @@ func BuildUI(window fyne.Window) *UI {
 
 		nameChanged := row.nameEntry.OnChanged
 		row.nameEntry.OnChanged = nil
-		row.nameEntry.SetText(spec.Name)
+		row.nameEntry.SetText(monitoringCameraName(spec.Name))
 		row.nameEntry.OnChanged = nameChanged
 
 		shortIDChanged := row.shortIDEntry.OnChanged
