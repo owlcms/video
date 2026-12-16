@@ -144,6 +144,10 @@
 [output]
     # Additional output flags appended to every stream.
     # -mpegts_flags +resend_headers+initial_discontinuity makes the muxer
-    # re-emit SPS/PPS at every keyframe and signal discontinuity at start, so a
-    # recorder that joins the UDP stream mid-flight always has decodable headers.
+    # re-emit PAT/PMT at the start and signal discontinuity at start, so a
+    # recorder that joins the UDP stream mid-flight can find the stream layout.
+    # It does not repeat SPS/PPS at every keyframe; that is up to the encoder
+    # (or the h264_mp4toannexb bitstream filter when copying).
+    # With several destinations ffmpeg uses the tee muxer, which ignores outer
+    # -f and -mpegts_flags: the program moves them inside each tee output.
     extraFlags = "-an -f mpegts -mpegts_flags +resend_headers+initial_discontinuity"
