@@ -254,3 +254,39 @@ func TestHTTPBridgeSurvivesSerialization(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyDefaultsRenamesDuplicateShortIDs(t *testing.T) {
+	cfg := &Config{
+		DeviceAssignments: []DeviceAssignment{
+			{MatchKey: "usb-1", ShortID: "C1"},
+			{MatchKey: "usb-2", ShortID: "c1"},
+			{MatchKey: "usb-3", ShortID: "C1-2"}, // already taken: the first rename must skip it
+			{MatchKey: "usb-4"},                  // no short ID: left for the inventory to assign
+		},
+		RTSPSources: []RTSPSource{
+			{SourceID: "rtsp-1", RTSPURL: "rtsp://a/x", Codec: "h264", ShortID: "C1"},
+			{SourceID: "rtsp-2", RTSPURL: "rtsp://a/y", Codec: "h264", ShortID: "R1"},
+		},
+	}
+
+	cfg.applyDefaults()
+
+	got := []string{
+		cfg.DeviceAssignments[0].ShortID, cfg.DeviceAssignments[1].ShortID, cfg.DeviceAssignments[2].ShortID,
+		cfg.DeviceAssignments[3].ShortID, cfg.RTSPSources[0].ShortID, cfg.RTSPSources[1].ShortID,
+	}
+	want := []string{"C1", "c1-3", "C1-2", "", "C1-4", "R1"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("short IDs = %q, want %q", got, want)
+		}
+	}
+
+	// Loading again changes nothing: the result is stable.
+	cfg.applyDefaults()
+	for i, id := range []string{cfg.DeviceAssignments[0].ShortID, cfg.DeviceAssignments[1].ShortID, cfg.DeviceAssignments[2].ShortID, cfg.DeviceAssignments[3].ShortID, cfg.RTSPSources[0].ShortID, cfg.RTSPSources[1].ShortID} {
+		if id != want[i] {
+			t.Fatalf("second load changed short IDs: got %q at %d, want %q", id, i, want[i])
+		}
+	}
+}

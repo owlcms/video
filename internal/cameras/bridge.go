@@ -80,6 +80,16 @@ func publishBridgeSources(sources []sourceSpec) {
 	bridgePortsMu.Lock()
 	bridgeAvoidPorts = ports
 	bridgePortsMu.Unlock()
+	if bridgeRegistry.Enabled() {
+		for _, spec := range sources {
+			if !validShortID(spec.ShortID) {
+				logging.WarningLogger.Printf("HTTP camera bridge: short ID %q of %s has characters other than letters, digits, - and _; it is served URL-escaped and may not work in every client", spec.ShortID, spec.Name)
+			}
+		}
+		for _, conflict := range detectShortIDConflicts(sources) {
+			logging.WarningLogger.Printf("HTTP camera bridge: %s; those URLs answer 409 until the short IDs are made unique", conflict)
+		}
+	}
 }
 
 // openBridgeFeed prepares the private loopback leg of a live stream. It returns
@@ -122,4 +132,20 @@ func bridgeOutputURL(feed *camerabridge.Feed) string {
 		return ""
 	}
 	return fmt.Sprintf("udp://127.0.0.1:%d?pkt_size=%d", feed.Port(), camerascfg.PktSize)
+}
+
+// validShortID reports whether a short ID is made only of letters, digits, '-'
+// and '_', which is what the editor accepts for new short IDs.
+func validShortID(shortID string) bool {
+	if shortID == "" {
+		return false
+	}
+	for _, r := range shortID {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }

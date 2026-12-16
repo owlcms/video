@@ -368,6 +368,53 @@ func (c *Config) applyDefaults() {
 		c.DeviceAssignments[i].DirtyReasons = normalizeDirtyReasons(c.DeviceAssignments[i].DirtyReasons)
 	}
 	c.ensureSourceIDs()
+	c.renameDuplicateShortIDs()
+}
+
+// renameDuplicateShortIDs gives a suffix ("C1-2", "C1-3", ...) to every short ID
+// that repeats an earlier one, ignoring case, so that each camera has its own
+// address. USB assignments come before RTSP sources, and the first one keeps its
+// ID. The rename is kept in memory and written with the next save.
+func (c *Config) renameDuplicateShortIDs() {
+	var fields []*string
+	for i := range c.DeviceAssignments {
+		fields = append(fields, &c.DeviceAssignments[i].ShortID)
+	}
+	for i := range c.RTSPSources {
+		fields = append(fields, &c.RTSPSources[i].ShortID)
+	}
+
+	taken := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		if id := strings.TrimSpace(*field); id != "" {
+			taken[strings.ToLower(id)] = struct{}{}
+		}
+	}
+
+	seen := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		id := strings.TrimSpace(*field)
+		if id == "" {
+			continue
+		}
+		key := strings.ToLower(id)
+		if _, repeated := seen[key]; !repeated {
+			seen[key] = struct{}{}
+			continue
+		}
+		for n := 2; ; n++ {
+			candidate := fmt.Sprintf("%s-%d", id, n)
+			candidateKey := strings.ToLower(candidate)
+			if _, exists := taken[candidateKey]; exists {
+				continue
+			}
+			taken[candidateKey] = struct{}{}
+			seen[candidateKey] = struct{}{}
+			logging.WarningLogger.Printf("Short ID %q is used by several cameras; renamed to %q", id, candidate)
+			*field = candidate
+			break
+		}
+	}
 }
 
 func boolPtr(v bool) *bool {

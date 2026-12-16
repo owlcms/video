@@ -660,6 +660,29 @@ func detectPortConflicts(sources []sourceSpec) []string {
 	return conflicts
 }
 
+// detectShortIDConflicts reports short IDs shared by several sources, ignoring
+// case. Unlike port conflicts they do not stop streaming: only the HTTP bridge
+// is ambiguous, and it refuses to serve such an ID.
+func detectShortIDConflicts(sources []sourceSpec) []string {
+	byID := make(map[string][]string)
+	for _, src := range sources {
+		id := strings.ToLower(strings.TrimSpace(src.ShortID))
+		if id == "" {
+			continue
+		}
+		byID[id] = append(byID[id], src.Name)
+	}
+	var conflicts []string
+	for id, names := range byID {
+		if len(names) < 2 {
+			continue
+		}
+		conflicts = append(conflicts, fmt.Sprintf("Short ID %s is assigned to %s", id, strings.Join(names, ", ")))
+	}
+	sort.Strings(conflicts)
+	return conflicts
+}
+
 func summarizeUSBIdentity(cam recording.DetectedCamera) string {
 	if strings.TrimSpace(cam.Identity) != "" {
 		return cam.Identity

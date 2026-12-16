@@ -3761,9 +3761,13 @@ func BuildUI(window fyne.Window) *UI {
 
 		assignments := make([]camerascfg.DeviceAssignment, 0, len(usbRows))
 		portOwners := make(map[int]string)
+		shortIDOwners := make(map[string]string)
 		for _, row := range usbRows {
 			assignment, err := row.assignment()
 			if err != nil {
+				return err
+			}
+			if err := claimShortID(shortIDOwners, assignment.ShortID, assignment.Name); err != nil {
 				return err
 			}
 			if on, ok := existingUSBOn[assignment.AttachmentPath]; ok && on != nil {
@@ -3791,6 +3795,9 @@ func BuildUI(window fyne.Window) *UI {
 			}
 			if skip {
 				continue
+			}
+			if err := claimShortID(shortIDOwners, source.ShortID, source.Name); err != nil {
+				return err
 			}
 			if on, ok := existingRTSPOn[source.SourceID]; ok && on != nil {
 				v := *on
@@ -3872,6 +3879,13 @@ func BuildUI(window fyne.Window) *UI {
 			if src.OutputPort == port {
 				return fmt.Errorf("duplicate output port %d for %s and %s", port, name, src.Name)
 			}
+		}
+		return nil
+	}
+
+	validateConfigShortID := func(sourceType, key, shortID, name string) error {
+		if owner, found := duplicateShortIDOwner(shortID, sourceType, key, currentInventory.USB, currentInventory.RTSP); found {
+			return fmt.Errorf("duplicate short ID %s for %s and %s", strings.TrimSpace(shortID), name, owner)
 		}
 		return nil
 	}
@@ -4085,6 +4099,9 @@ func BuildUI(window fyne.Window) *UI {
 		if err := validateConfigPort("usb", row.matchKey, assignment.OutputPort, name); err != nil {
 			return err
 		}
+		if err := validateConfigShortID("usb", row.matchKey, assignment.ShortID, name); err != nil {
+			return err
+		}
 		if previous != nil {
 			assignment.On = boolRef(previous.MonitoringOn)
 		} else {
@@ -4157,6 +4174,9 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		name := configRowName(source.Name, summarizeRTSPURL(source.RTSPURL))
 		if err := validateConfigPort("rtsp", row.sourceID, source.OutputPort, name); err != nil {
+			return err
+		}
+		if err := validateConfigShortID("rtsp", row.sourceID, source.ShortID, name); err != nil {
 			return err
 		}
 		if previous != nil {

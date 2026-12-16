@@ -246,7 +246,58 @@ func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restar
 	)
 }
 
+// duplicateShortIDOwner returns the name of the other source that already uses
+// the short ID, ignoring case. ownType and ownKey identify the source being
+// edited, which is not compared with itself. A blank short ID never conflicts.
+func duplicateShortIDOwner(shortID, ownType, ownKey string, sources ...[]sourceSpec) (string, bool) {
+	shortID = strings.TrimSpace(shortID)
+	if shortID == "" {
+		return "", false
+	}
+	for _, group := range sources {
+		for _, src := range group {
+			if src.SourceType == ownType && src.Key == ownKey {
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(src.ShortID), shortID) {
+				return src.Name, true
+			}
+		}
+	}
+	return "", false
+}
+
+// claimShortID records that name uses the short ID, and fails if another source
+// of the same save already does. It is the short ID counterpart of the output
+// port check made when all sources are saved together.
+func claimShortID(owners map[string]string, shortID, name string) error {
+	shortID = strings.TrimSpace(shortID)
+	if shortID == "" {
+		return nil
+	}
+	key := strings.ToLower(shortID)
+	if owner, exists := owners[key]; exists {
+		return fmt.Errorf("duplicate short ID %s for %s and %s", shortID, owner, name)
+	}
+	owners[key] = name
+	return nil
+}
+
+// checkEditedShortID refuses a changed short ID that is not made of letters,
+// digits, '-' and '_'. An unchanged one is kept as it is, even if it does not
+// follow the rule: existing IDs are reported, never rewritten.
+func checkEditedShortID(entered, stored string) error {
+	entered = strings.TrimSpace(entered)
+	if entered == "" || entered == strings.TrimSpace(stored) || validShortID(entered) {
+		return nil
+	}
+	return fmt.Errorf("short ID %q may only contain letters, digits, - and _", entered)
+}
+
 func (r *usbSourceRow) assignment() (camerascfg.DeviceAssignment, error) {
+	if err := checkEditedShortID(r.shortIDEntry.Text, r.storedShortID); err != nil {
+		return camerascfg.DeviceAssignment{}, err
+	}
 	port, err := parseOptionalPort(r.portEntry.Text)
 	if err != nil {
 		return camerascfg.DeviceAssignment{}, err
@@ -521,6 +572,9 @@ func (r *rtspSourceRow) source() (camerascfg.RTSPSource, bool, error) {
 	}
 	if urlValue == "" {
 		return camerascfg.RTSPSource{}, false, fmt.Errorf("RTSP URL is required for configured sources")
+	}
+	if err := checkEditedShortID(r.shortIDEntry.Text, r.storedShortID); err != nil {
+		return camerascfg.RTSPSource{}, false, err
 	}
 	port, err := parseOptionalPort(r.portEntry.Text)
 	if err != nil {
