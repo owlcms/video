@@ -411,6 +411,11 @@ type UI struct {
 	Menus               []*fyne.Menu
 	Start               func(camerasStartupComplete <-chan struct{})
 	SetCamerasAvailable func(bool)
+	// ShowAccessTokens opens the access token dialog.
+	ShowAccessTokens func()
+
+	window fyne.Window
+	cfg    *replayscfg.Config
 }
 
 // Init loads the Replays module configuration and prepares the recording runtime.
@@ -523,22 +528,22 @@ func BuildUI(window fyne.Window) *UI {
 	parsedURL, _ := url.Parse(urlStr)
 	replaysListLabel := widget.NewLabel("Open replay list in browser:")
 	hyperlink := widget.NewHyperlink(urlStr, parsedURL)
-	accessStatus := widget.NewLabel("")
+	var accessRow fyne.CanvasObject = widget.NewLabel("")
 	if viewerAccess != nil {
-		refreshAccessStatus := func() {
-			accessStatus.SetText(accessStatusText(viewerAccess))
-			if refreshAccessDialog != nil {
-				refreshAccessDialog()
-			}
-		}
-		refreshAccessStatus()
-		viewerAccess.OnChange(func() { fyne.Do(refreshAccessStatus) })
+		accessRow = newAccessRow(window, cfg, viewerAccess)
+		viewerAccess.OnChange(func() {
+			fyne.Do(func() {
+				if refreshAccessDialog != nil {
+					refreshAccessDialog()
+				}
+			})
+		})
 	}
 
 	upperContent := container.NewVBox(
 		topContainer,
 		container.NewHBox(replaysListLabel, hyperlink),
-		accessStatus,
+		accessRow,
 		widget.NewSeparator(),
 		startupMessages,
 		statusLabel,
@@ -652,5 +657,12 @@ func BuildUI(window fyne.Window) *UI {
 		Menus:               menus,
 		Start:               start,
 		SetCamerasAvailable: setCamerasAvailable,
+		ShowAccessTokens: func() {
+			if viewerAccess != nil {
+				showAccessDialog(window, cfg, viewerAccess)
+			}
+		},
+		window: window,
+		cfg:    cfg,
 	}
 }

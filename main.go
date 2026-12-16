@@ -77,7 +77,13 @@ func main() {
 		os.Exit(1)
 	}
 	logging.InfoLogger.Printf("Video security directory: %s", config.SecurityDir())
-	viewerAccess := access.Open(config.SecurityDir())
+	var accessOptions []access.Option
+	if keyFile, err := access.DefaultKeyFile(); err != nil {
+		logging.ErrorLogger.Printf("Camera token encryption key location unavailable, the key will be kept beside the access file: %v", err)
+	} else {
+		accessOptions = append(accessOptions, access.WithKeyFile(keyFile))
+	}
+	viewerAccess := access.Open(config.SecurityDir(), accessOptions...)
 	httpServer.SetAccess(viewerAccess)
 	if err := viewerAccess.LoadError(); err != nil {
 		logging.ErrorLogger.Printf("Video access configuration unavailable: %v", err)
@@ -130,6 +136,25 @@ func main() {
 
 	camerasUI := cameras.BuildUI(window)
 	replaysUI := replays.BuildUI(window)
+	// The access tokens open the replays and the cameras alike. Replays owns the
+	// token dialog; its rows copy the camera addresses served to browsers.
+	cameras.SetAccessControls(cameras.AccessControls{
+		Service:      viewerAccess,
+		ManageTokens: replaysUI.ShowAccessTokens,
+		NewAccessRow: replaysUI.NewAccessRow,
+	})
+	replays.SetCameraLinks(func() []string {
+		if !bridge.Enabled() {
+			return nil
+		}
+		var shortIDs []string
+		for _, feed := range bridge.List() {
+			if feed.State != camerabridge.StateConflict {
+				shortIDs = append(shortIDs, feed.ShortID)
+			}
+		}
+		return shortIDs
+	})
 
 	monitoringTab := container.NewTabItem("Monitoring", camerasUI.Monitoring)
 	configurationTab := container.NewTabItem("Configuration", camerasUI.Configuration)

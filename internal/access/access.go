@@ -56,6 +56,9 @@ type Viewer struct {
 type tokenRecord struct {
 	Viewer
 	Hash string `json:"hash"`
+	// Encrypted is the token itself, encrypted, so that the token and its links
+	// can be copied again. Tokens made before it was kept do not have it.
+	Encrypted string `json:"encrypted,omitempty"`
 }
 
 type viewerRecords struct {
@@ -79,11 +82,16 @@ type Service struct {
 	now       func() time.Time
 	timer     *time.Timer
 	callbacks []func()
+	// keyFile holds the key that encrypts the token values.
+	keyFile string
 }
 
 // Open loads the token file. An invalid or unreadable file fails closed.
-func Open(dir string) *Service {
-	s := &Service{dir: dir, random: rand.Reader, now: time.Now}
+func Open(dir string, options ...Option) *Service {
+	s := &Service{dir: dir, random: rand.Reader, now: time.Now, keyFile: filepath.Join(dir, keyFilename)}
+	for _, option := range options {
+		option(s)
+	}
 	info, err := os.Stat(dir)
 	if err != nil {
 		s.loadErr = fmt.Errorf("access directory: %w", err)
@@ -142,6 +150,7 @@ func validate(d fileData) error {
 		name := strings.ToLower(record.Name)
 		if err != nil || len(tokenID) != 16 || hashErr != nil || len(hash) != sha256.Size ||
 			!validName(record.Name) || record.CreatedAt.IsZero() || !record.ExpiresAt.After(record.CreatedAt) ||
+			(record.Encrypted != "" && !strings.HasPrefix(record.Encrypted, encryptedPrefix)) ||
 			ids[record.ID] || names[name] || hashes[record.Hash] {
 			return errors.New("invalid or duplicate viewer token record")
 		}
@@ -219,12 +228,16 @@ func (s *Service) newToken(name string) (string, tokenRecord, error) {
 		b[i] = alphabet[b[i]&63]
 	}
 	value := string(b)
+	encrypted, err := s.seal(value)
+	if err != nil {
+		return "", tokenRecord{}, err
+	}
 	hash := sha256.Sum256(b)
 	now := s.now().UTC()
 	return value, tokenRecord{Viewer: Viewer{
 		ID: base64.RawURLEncoding.EncodeToString(id), Name: name,
 		CreatedAt: now, ExpiresAt: now.Add(tokenLife),
-	}, Hash: hex.EncodeToString(hash[:])}, nil
+	}, Hash: hex.EncodeToString(hash[:]), Encrypted: encrypted}, nil
 }
 
 func copyData(d fileData) fileData {

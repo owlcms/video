@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/owlcms/video/internal/access"
 	"github.com/owlcms/video/internal/camerabridge"
 	"github.com/owlcms/video/internal/logging"
 )
@@ -58,10 +60,15 @@ func registerCameraRoutes(router *mux.Router, available func() ModuleAvailabilit
 		})
 	}
 	// The assets are registered first: "assets" would otherwise be taken for a short ID.
+	//
+	// The cameras use the Video access tokens, like the replays: open while
+	// there is none. The page keeps the token of its link and hands it to its
+	// own stream request, so that it works in an OBS source or in a Tracker
+	// iframe without a sign-in cookie.
 	router.Handle("/camera/assets/{name}", camerasOnly(http.HandlerFunc(handleCameraAsset))).Methods(http.MethodGet)
-	router.Handle("/camera/{id}", camerasOnly(http.HandlerFunc(handleCameraPage))).Methods(http.MethodGet)
-	router.Handle("/api/cameras/stream/{id}", camerasOnly(http.HandlerFunc(handleCameraStream))).Methods(http.MethodGet)
-	router.Handle("/api/cameras/live", camerasOnly(http.HandlerFunc(handleCameraListing))).Methods(http.MethodGet)
+	router.Handle("/camera/{id}", camerasOnly(guardCamera(true, http.HandlerFunc(handleCameraPage)))).Methods(http.MethodGet)
+	router.Handle("/api/cameras/stream/{id}", camerasOnly(guardCamera(false, http.HandlerFunc(handleCameraStream)))).Methods(http.MethodGet)
+	router.Handle("/api/cameras/live", camerasOnly(guardCamera(false, http.HandlerFunc(handleCameraListing)))).Methods(http.MethodGet)
 }
 
 // lookupCamera finds the feed for the request, or answers with the error status
@@ -104,10 +111,14 @@ func handleCameraAsset(w http.ResponseWriter, r *http.Request) {
 func handleCameraPage(w http.ResponseWriter, r *http.Request) {
 	if _, id, ok := lookupCamera(w, r, false); ok {
 		var page bytes.Buffer
+		streamURL := "../api/cameras/stream/" + url.PathEscape(id)
+		if token := r.URL.Query().Get("token"); token != "" {
+			streamURL += "?" + url.Values{"token": {token}}.Encode()
+		}
 		data := struct{ Title, StreamURL string }{
 			Title: id,
 			// Relative to /camera/<id>, and the same origin as the page.
-			StreamURL: "../api/cameras/stream/" + url.PathEscape(id),
+			StreamURL: streamURL,
 		}
 		if err := templates.ExecuteTemplate(&page, "camera.html", data); err != nil {
 			logging.ErrorLogger.Printf("Failed to render camera page: %v", err)
@@ -196,4 +207,66 @@ func handleCameraListing(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(listing); err != nil {
 		logging.WarningLogger.Printf("Failed to write the camera listing: %v", err)
 	}
+}
+
+// guardCamera lets a request through when access is open, when it carries an
+// access token (as ?token= or a Bearer header), or when the browser signed in.
+// Unlike the replay pages it does not trade the token for a cookie and redirect:
+// the camera page keeps the token, because an OBS source or a Tracker iframe
+// may not send a cookie. A page that is refused says so in words; the others
+// answer 401.
+func guardCamera(page bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if replayAccess == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		token, explicit, validSyntax := credentials(r)
+		addr, _ := clientOf(r)
+		route := r.URL.EscapedPath()
+		if explicit && throttled(addr, false) {
+			logRefusal(addr, route, "blocked for a minute after too many failed attempts")
+			sendThrottle(w)
+			return
+		}
+		decision := access.Invalid
+		switch {
+		case explicit && validSyntax:
+			_, decision = replayAccess.VerifyViewer(token)
+		case !explicit:
+			if cookie, err := r.Cookie(replayAccess.CookieName()); err == nil {
+				_, decision = replayAccess.VerifySession(cookie.Value)
+			} else {
+				_, decision = replayAccess.VerifyViewer("")
+			}
+		}
+		if decision == access.Allowed {
+			if page {
+				w.Header().Set("Referrer-Policy", referrerPolicy)
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		w.Header().Set("Cache-Control", "private, no-store")
+		logRefusal(addr, route, "cameras: "+refusalReason(decision, explicit, validSyntax))
+		if decision == access.ServiceUnavailable {
+			http.Error(w, "Camera access configuration is unreadable", http.StatusServiceUnavailable)
+			return
+		}
+		if explicit && throttled(addr, true) {
+			sendThrottle(w)
+			return
+		}
+		if page {
+			w.Header().Set("Referrer-Policy", referrerPolicy)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, "<!DOCTYPE html><meta charset=\"utf-8\"><body style=\"background:#000;color:#bbb;font:16px sans-serif;padding:2em\">"+
+				"This camera link needs a Video access token. Copy it from Video, in Access Tokens..., from the row of the token to use.")
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Bearer realm="owlcms-cameras"`)
+		http.Error(w, "Access token missing, wrong or expired", http.StatusUnauthorized)
+	})
 }

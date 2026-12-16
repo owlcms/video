@@ -4799,6 +4799,7 @@ func BuildUI(window fyne.Window) *UI {
 	configurationContent = container.NewVBox(
 		newVerticalGap(4),
 		container.NewHBox(rescanBtn, restartFromConfigBtn, newBridgeCheck(window, bridgeNote.SetText), bridgeNote),
+		newAccessRow(),
 		newVerticalGap(8),
 		topConfigSections,
 		newVerticalGap(12),
