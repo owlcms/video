@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	camerascfg "github.com/owlcms/video/internal/config/cameras"
 )
@@ -19,6 +20,7 @@ const (
 	usbIdentityWidth = 600
 	usbNameWidth     = 180
 	usbShortIDWidth  = 80
+	usbCopyURLWidth  = 50
 	usbPortWidth     = 80
 	usbFormatWidth   = 110
 	usbProbeWidth    = 80
@@ -28,6 +30,7 @@ const (
 	rtspEnabledWidth   = 100
 	rtspNameWidth      = 180
 	rtspShortIDWidth   = 90
+	rtspCopyURLWidth   = 50
 	rtspURLWidth       = 430
 	rtspPortWidth      = 90
 	rtspTransportWidth = 100
@@ -195,7 +198,7 @@ func (r *usbSourceRow) hasPendingChanges() bool {
 		r.currentFormat() != r.storedFormat
 }
 
-func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restart func()) fyne.CanvasObject {
+func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restart func(), copyURL func(shortID string)) fyne.CanvasObject {
 	r.nameEntry.onFocusLost = nil
 	r.nameEntry.OnSubmitted = nil
 	r.shortIDEntry.onFocusLost = nil
@@ -231,9 +234,10 @@ func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restar
 	}
 	return container.NewHBox(
 		fixedWidth(usbEnabledWidth, r.enabledCheck),
+		fixedWidth(usbShortIDWidth, r.shortIDEntry),
+		fixedWidth(usbCopyURLWidth, widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copyURL(r.storedShortID) })),
 		fixedWidth(usbNameWidth, r.nameEntry),
 		fixedWidth(usbIdentityWidth, identity),
-		fixedWidth(usbShortIDWidth, r.shortIDEntry),
 		fixedWidth(usbPortWidth, r.portEntry),
 		fixedWidth(usbFormatWidth, r.formatSelect),
 		fixedWidth(usbRestartWidth, restartBtn),
@@ -348,7 +352,7 @@ func newBlankRTSPSourceRow() *rtspSourceRow {
 	return row
 }
 
-func (r *rtspSourceRow) object(add func(), _ func() bool, restart func(), probe func(), remove func()) fyne.CanvasObject {
+func (r *rtspSourceRow) object(add func(), _ func() bool, restart func(), probe func(), remove func(), copyURL func(shortID string)) fyne.CanvasObject {
 	if r.isAddRow {
 		addButton := widget.NewButton("Add", func() {
 			if add != nil {
@@ -357,8 +361,9 @@ func (r *rtspSourceRow) object(add func(), _ func() bool, restart func(), probe 
 		})
 		return container.NewHBox(
 			fixedWidth(rtspEnabledWidth, r.enabledCheck),
-			fixedWidth(rtspNameWidth, r.nameEntry),
 			fixedWidth(rtspShortIDWidth, r.shortIDEntry),
+			fixedWidth(rtspCopyURLWidth, widget.NewLabel("")),
+			fixedWidth(rtspNameWidth, r.nameEntry),
 			fixedWidth(rtspURLWidth, r.urlEntry),
 			fixedWidth(rtspPortWidth, r.portEntry),
 			fixedWidth(rtspTransportWidth, r.transportSelect),
@@ -407,8 +412,9 @@ func (r *rtspSourceRow) object(add func(), _ func() bool, restart func(), probe 
 	})
 	return container.NewHBox(
 		fixedWidth(rtspEnabledWidth, r.enabledCheck),
-		fixedWidth(rtspNameWidth, r.nameEntry),
 		fixedWidth(rtspShortIDWidth, r.shortIDEntry),
+		fixedWidth(rtspCopyURLWidth, widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copyURL(r.storedShortID) })),
+		fixedWidth(rtspNameWidth, r.nameEntry),
 		fixedWidth(rtspURLWidth, r.urlEntry),
 		fixedWidth(rtspPortWidth, r.portEntry),
 		fixedWidth(rtspTransportWidth, r.transportSelect),

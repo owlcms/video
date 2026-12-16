@@ -34,3 +34,36 @@ func GetLocalIPv4Addresses() ([]string, error) {
 
 	return ipv4Addresses, nil
 }
+
+// PreferredHost returns the address other machines on the LAN use to reach this
+// one: the interface of the default route, else the first non-loopback IPv4
+// address, else "localhost".
+func PreferredHost() string {
+	conn, err := net.Dial("udp", "8.8.8.8:80")
+	if err == nil {
+		defer conn.Close()
+		if localAddr, ok := conn.LocalAddr().(*net.UDPAddr); ok {
+			ip := localAddr.IP
+			if ip != nil && !ip.IsLoopback() {
+				if v4 := ip.To4(); v4 != nil {
+					return v4.String()
+				}
+				return ip.String()
+			}
+		}
+	}
+
+	if addrs, err := net.InterfaceAddrs(); err == nil {
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok || ipNet.IP == nil || ipNet.IP.IsLoopback() {
+				continue
+			}
+			if v4 := ipNet.IP.To4(); v4 != nil {
+				return v4.String()
+			}
+		}
+	}
+
+	return "localhost"
+}

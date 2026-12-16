@@ -64,6 +64,9 @@ type UnicastConfig struct {
 // CamerasSettings holds per-instance camera behaviour flags.
 type CamerasSettings struct {
 	IncludeAll bool `toml:"includeAll"`
+	// HTTPBridge serves every running camera to browsers over HTTP. It is off by
+	// default and read at startup: changing it requires restarting Cameras.
+	HTTPBridge bool `toml:"httpBridge"`
 }
 
 // RTSPSource defines one configured RTSP input that should be republished.
@@ -526,6 +529,7 @@ func (c *Config) serialize() string {
 
 	buf.WriteString("[cameras]\n")
 	buf.WriteString(fmt.Sprintf("    includeAll = %t\n", c.Cameras.IncludeAll))
+	buf.WriteString(fmt.Sprintf("    httpBridge = %t\n", c.Cameras.HTTPBridge))
 
 	for _, assignment := range c.DeviceAssignments {
 		if strings.TrimSpace(assignment.MatchKey) == "" && strings.TrimSpace(assignment.AttachmentPath) == "" {

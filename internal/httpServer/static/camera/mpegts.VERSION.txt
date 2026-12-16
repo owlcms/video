@@ -1,0 +1,6 @@
+mpegts.js 1.8.2 (https://github.com/xqq/mpegts.js), Apache License 2.0.
+File mpegts.min.js is dist/mpegts.js from the npm package mpegts.js@1.8.2, unmodified.
+  npm integrity: sha512-cZYMa5muASH55wrS6JK5IGkUqnCA96c0f+WdnW91jIK9s/N6NzjmTQDJNYg9A5u/G2Q5nj2b3w1Zwzze/9guxA==
+  SHA-256 of mpegts.min.js: bda31748736a69cb610c2edf4623e633f1f4f47b5bda83668c8d287e51b0c3a8
+The bundle includes es6-promise (MIT), see mpegts.js.LICENSE.txt.
+Update by replacing these files and this note; the player must not load anything from the network.

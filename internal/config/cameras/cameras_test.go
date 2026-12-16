@@ -215,3 +215,42 @@ func TestClearRestartDirtyReasonsRemovesRestartOnly(t *testing.T) {
 		t.Fatalf("expected second clear to report no changes")
 	}
 }
+
+func TestHTTPBridgeIsOffByDefault(t *testing.T) {
+	// A file written before the setting existed.
+	older, err := LoadConfigFromBytes([]byte("[cameras]\n    includeAll = true\n"))
+	if err != nil {
+		t.Fatalf("LoadConfigFromBytes(older) error = %v", err)
+	}
+	if older.Cameras.HTTPBridge {
+		t.Fatal("httpBridge is on for a file that does not mention it")
+	}
+
+	shipped, err := LoadConfigFromBytes(defaultInstanceConfig)
+	if err != nil {
+		t.Fatalf("LoadConfigFromBytes(shipped) error = %v", err)
+	}
+	if shipped.Cameras.HTTPBridge {
+		t.Fatal("httpBridge is on in the shipped configuration")
+	}
+	if !strings.Contains(string(defaultInstanceConfig), "httpBridge = false") {
+		t.Fatal("shipped configuration does not show the httpBridge setting")
+	}
+}
+
+func TestHTTPBridgeSurvivesSerialization(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		cfg := &Config{
+			Multicast: MulticastConfig{IP: "239.255.0.1", StartPort: 9001},
+			Unicast:   UnicastConfig{StartPort: 9001},
+			Cameras:   CamerasSettings{IncludeAll: true, HTTPBridge: enabled},
+		}
+		reloaded, err := LoadConfigFromBytes([]byte(cfg.serialize()))
+		if err != nil {
+			t.Fatalf("LoadConfigFromBytes() error = %v", err)
+		}
+		if reloaded.Cameras.HTTPBridge != enabled || !reloaded.Cameras.IncludeAll {
+			t.Fatalf("round trip of httpBridge=%t gave %+v", enabled, reloaded.Cameras)
+		}
+	}
+}

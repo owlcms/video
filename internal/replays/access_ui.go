@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/owlcms/video/internal/access"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/iputils"
 	"github.com/owlcms/video/internal/logging"
 )
 
@@ -196,7 +197,7 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 }
 
 func showGeneratedToken(window fyne.Window, cfg *replayscfg.Config, viewer access.Viewer, token string) {
-	lan := "http://" + net.JoinHostPort(getReplayListHost(), fmt.Sprint(cfg.Port))
+	lan := "http://" + net.JoinHostPort(iputils.PreferredHost(), fmt.Sprint(cfg.Port))
 	q := url.Values{"token": []string{token}}.Encode()
 	browserURL := fmt.Sprintf("%s/?%s", lan, q)
 	obsURL := fmt.Sprintf("%s/replay/1?%s", lan, q)

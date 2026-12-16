@@ -20,6 +20,7 @@ import (
 	"github.com/owlcms/video/internal/config/cameras"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
 	"github.com/owlcms/video/internal/httpServer"
+	"github.com/owlcms/video/internal/iputils"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/monitor"
 	"github.com/owlcms/video/internal/opendir"
@@ -72,36 +73,6 @@ func stopServices(terminal bool) {
 
 	recording.TerminateRecordings()
 	monitor.DisconnectMQTT()
-}
-
-func getReplayListHost() string {
-	conn, err := net.Dial("udp", "8.8.8.8:80")
-	if err == nil {
-		defer conn.Close()
-		if localAddr, ok := conn.LocalAddr().(*net.UDPAddr); ok {
-			ip := localAddr.IP
-			if ip != nil && !ip.IsLoopback() {
-				if v4 := ip.To4(); v4 != nil {
-					return v4.String()
-				}
-				return ip.String()
-			}
-		}
-	}
-
-	if addrs, err := net.InterfaceAddrs(); err == nil {
-		for _, addr := range addrs {
-			ipNet, ok := addr.(*net.IPNet)
-			if !ok || ipNet.IP == nil || ipNet.IP.IsLoopback() {
-				continue
-			}
-			if v4 := ipNet.IP.To4(); v4 != nil {
-				return v4.String()
-			}
-		}
-	}
-
-	return "localhost"
 }
 
 // Shutdown stops all Replays services permanently; the module cannot be
@@ -547,7 +518,7 @@ func BuildUI(window fyne.Window) *UI {
 	startupMessages.Wrapping = fyne.TextWrapWord
 	startupMessages.Hide()
 
-	host := getReplayListHost()
+	host := iputils.PreferredHost()
 	urlStr := fmt.Sprintf("http://%s:%d", host, cfg.Port)
 	parsedURL, _ := url.Parse(urlStr)
 	replaysListLabel := widget.NewLabel("Open replay list in browser:")

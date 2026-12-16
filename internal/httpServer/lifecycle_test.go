@@ -21,12 +21,12 @@ func freePort(t *testing.T) int {
 	return listener.Addr().(*net.TCPAddr).Port
 }
 
-// resetLifecycle gives each test a stopped server without registered modules.
+// resetLifecycle gives each test a stopped server with only the built-in camera routes.
 func resetLifecycle(t *testing.T) {
 	t.Helper()
 	Stop()
 	lifecycle.Lock()
-	lifecycle.registrars = nil
+	lifecycle.registrars = []RouteRegistrar{registerCameraRoutes}
 	lifecycle.shutdownHooks = nil
 	lifecycle.port = 0
 	lifecycle.gate = newModuleGate(ModuleAvailability{})
@@ -34,7 +34,7 @@ func resetLifecycle(t *testing.T) {
 	t.Cleanup(func() {
 		Stop()
 		lifecycle.Lock()
-		lifecycle.registrars = nil
+		lifecycle.registrars = []RouteRegistrar{registerCameraRoutes}
 		lifecycle.shutdownHooks = nil
 		lifecycle.Unlock()
 	})

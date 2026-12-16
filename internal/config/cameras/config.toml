@@ -55,6 +55,15 @@
     # Include integrated/raw webcam modes for this instance.
     includeAll = true
 
+    # Let browsers (an OBS Browser Source, a Tracker page) watch every running
+    # camera at http://<this machine>:<replays port>/camera/<short ID>, without
+    # being configured as a UDP destination. Needs unicast mode. Anyone who can
+    # reach the Video server can watch: use only on a trusted network.
+    # Each viewer costs one stream of bandwidth (about 4 Mbps with a software
+    # encoder, 8 Mbps or more with a hardware encoder or a copied camera stream).
+    # Changing this requires restarting Cameras.
+    httpBridge = false
+
 # =========================================================================
 # Autodetected USB Camera Assignments
 # =========================================================================

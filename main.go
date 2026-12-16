@@ -17,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"github.com/owlcms/video/internal/access"
 	"github.com/owlcms/video/internal/assets"
+	"github.com/owlcms/video/internal/camerabridge"
 	"github.com/owlcms/video/internal/cameras"
 	"github.com/owlcms/video/internal/config"
 	"github.com/owlcms/video/internal/httpServer"
@@ -91,11 +92,20 @@ func main() {
 	}
 	replaysAvailable := selection.replays
 
+	// One registry is shared by the Cameras streams, which publish their feeds,
+	// and the HTTP server, which only looks them up.
+	bridge := camerabridge.NewRegistry(camerabridge.Options{
+		Info: logging.InfoLogger,
+		Warn: logging.WarningLogger,
+	})
+	httpServer.SetCameraBridge(bridge)
+
 	if err := cameras.Init(cameras.Options{
 		CamerasConfigPath: paths.Cameras,
 		FFmpegConfigPath:  paths.FFmpeg,
 		IncludeAll:        *includeAll,
 		StartPort:         *startPort,
+		Bridge:            bridge,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)

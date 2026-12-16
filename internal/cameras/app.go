@@ -30,6 +30,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/owlcms/video/internal/assets"
+	"github.com/owlcms/video/internal/camerabridge"
 	"github.com/owlcms/video/internal/config"
 	camerascfg "github.com/owlcms/video/internal/config/cameras"
 	ffmpegcfg "github.com/owlcms/video/internal/config/ffmpeg"
@@ -367,6 +368,8 @@ type Options struct {
 	FFmpegConfigPath  string
 	IncludeAll        bool
 	StartPort         int
+	// Bridge is the registry shared with the HTTP server. It may be nil.
+	Bridge *camerabridge.Registry
 }
 
 // Init loads the Cameras module configuration and prepares the ffmpeg runtime.
@@ -405,6 +408,7 @@ func Init(opts Options) error {
 	if includeAll {
 		camerasConfig.Cameras.IncludeAll = true
 	}
+	configureBridge(opts.Bridge, camerasConfig)
 	if startPort > 0 {
 		camerasConfig.Multicast.StartPort = startPort
 	}
@@ -450,6 +454,9 @@ func startAllStreams(sources []sourceSpec, encoder *recording.HwEncoder, callbac
 		fmt.Println("\nStarting camera streams (multicast):")
 		fmt.Println("=====================================")
 	}
+	// Restarting the streams is how a change of the bridge setting applies.
+	configureBridge(bridgeRegistry, camerasConfig)
+	publishBridgeSources(sources)
 	callbacks.report(recording.ProgressMsg(recording.ProgStreamsAll, fmt.Sprintf("%d", len(sources))))
 	if unicastMode && len(sources) > 0 {
 		probePort := camerasConfig.Unicast.StartPort
@@ -866,6 +873,13 @@ func resolveStreamFFmpegPath(defaultPath string, encoder *recording.HwEncoder, n
 }
 
 func buildStreamCommandSpec(stream *cameraStream, mode streamOutputMode) (streamCommandSpec, error) {
+	return buildStreamCommandSpecWithBridge(stream, mode, "")
+}
+
+// buildStreamCommandSpecWithBridge builds the ffmpeg command. A non-empty
+// bridgeURL adds one more tee output for the HTTP bridge to the live command;
+// it is ignored for probes and multicast. Building has no side effects.
+func buildStreamCommandSpecWithBridge(stream *cameraStream, mode streamOutputMode, bridgeURL string) (streamCommandSpec, error) {
 	// cameras app behavior
 	// - input
 	//   - input format is obtained by probing cameras
@@ -1015,8 +1029,11 @@ func buildStreamCommandSpec(stream *cameraStream, mode streamOutputMode) (stream
 				return streamCommandSpec{}, fmt.Errorf("no enabled unicast destinations")
 			}
 			// output is what ffmpeg is given; udpDest stays the destinations
-			// shown to the user.
+			// shown to the user and does not mention the private bridge leg.
 			output := udpDest
+			if bridgeURL != "" {
+				output += "|" + teeMPEGTSLegPrefix + bridgeURL
+			}
 			extra := fc.Output.ExtraFlags
 			usesTee := strings.Contains(output, "|")
 			if usesTee {
@@ -1316,7 +1333,16 @@ func startStream(stream *cameraStream, callbacks *streamStartupCallbacks) (*exec
 	resolveAVFoundationStreamIndex(stream)
 	settleAVFoundationDevice(stream)
 
-	spec, err := buildStreamCommandSpec(stream, streamOutputLive)
+	// The bridge socket is bound, and draining, before ffmpeg writes to it.
+	feed := openBridgeFeed(stream)
+	started := false
+	defer func() {
+		if !started {
+			feed.Close()
+		}
+	}()
+
+	spec, err := buildStreamCommandSpecWithBridge(stream, streamOutputLive, bridgeOutputURL(feed))
 	if err != nil {
 		return nil, err
 	}
@@ -1361,6 +1387,7 @@ func startStream(stream *cameraStream, callbacks *streamStartupCallbacks) (*exec
 		logging.InfoLogger.Printf("ffmpeg started for %s (%s) with pid=%d", stream.camera.Name, stream.udpDest, cmd.Process.Pid)
 	}
 
+	started = true
 	if err := jobutil.Assign(cmd); err != nil {
 		logging.ErrorLogger.Printf("Failed to assign ffmpeg to job object: %v", err)
 	}
@@ -1369,6 +1396,8 @@ func startStream(stream *cameraStream, callbacks *streamStartupCallbacks) (*exec
 	go monitorFFmpegErrors(stream, stderr)
 	go func() {
 		err := cmd.Wait()
+		// Unpublish the feed at once, before any diagnostic retry starts a new one.
+		feed.Close()
 		wasStopping := stream.isStopping()
 		stopReason := stream.getStopReason()
 		stream.clearProcessHandles(cmd)
@@ -2531,6 +2560,9 @@ func BuildUI(window fyne.Window) *UI {
 	cameraStatusLabel := widget.NewLabel(detectionProgressUIStrings.DetectingSourcesStatus)
 	cameraStatusLabel.TextStyle = fyne.TextStyle{Bold: true}
 	actionStatus := widget.NewLabel("")
+	// bridgeNote shows the outcome of the browser serving controls next to them
+	// on the Configuration page, where actionStatus is not visible.
+	bridgeNote := widget.NewLabel("")
 	clipLink := widget.NewHyperlink("", nil)
 	clipLink.Hide()
 	var currentEncoder *recording.HwEncoder
@@ -2769,9 +2801,10 @@ func BuildUI(window fyne.Window) *UI {
 		objects := []fyne.CanvasObject{
 			container.NewHBox(
 				fixedWidth(usbEnabledWidth, widget.NewLabel("Enabled")),
+				fixedWidth(usbShortIDWidth, widget.NewLabel("Short ID")),
+				fixedWidth(usbCopyURLWidth, widget.NewLabel("URL")),
 				fixedWidth(usbNameWidth, widget.NewLabel("Name")),
 				fixedWidth(usbIdentityWidth, widget.NewLabel("Stable Identity")),
-				fixedWidth(usbShortIDWidth, widget.NewLabel("Short ID")),
 				fixedWidth(usbPortWidth, widget.NewLabel("Port")),
 				fixedWidth(usbFormatWidth, widget.NewLabel("Format")),
 				fixedWidth(usbRestartWidth, widget.NewLabel("")),
@@ -2895,7 +2928,7 @@ func BuildUI(window fyne.Window) *UI {
 						actionStatus.SetText(fmt.Sprintf("Restarted %s.", current))
 					}
 				}, window)
-			}))
+			}, func(shortID string) { copyBridgeURL(window, shortID, bridgeNote.SetText) }))
 		}
 		usbRowsContainer.Objects = objects
 		usbRowsContainer.Refresh()
@@ -2912,8 +2945,9 @@ func BuildUI(window fyne.Window) *UI {
 		objects := []fyne.CanvasObject{
 			container.NewHBox(
 				fixedWidth(rtspEnabledWidth, widget.NewLabel("Enabled")),
-				fixedWidth(rtspNameWidth, widget.NewLabel("Name")),
 				fixedWidth(rtspShortIDWidth, widget.NewLabel("Short ID")),
+				fixedWidth(rtspCopyURLWidth, widget.NewLabel("URL")),
+				fixedWidth(rtspNameWidth, widget.NewLabel("Name")),
 				fixedWidth(rtspURLWidth, widget.NewLabel("RTSP URL")),
 				fixedWidth(rtspPortWidth, widget.NewLabel("Port")),
 				fixedWidth(rtspTransportWidth, widget.NewLabel("Transport")),
@@ -3054,7 +3088,7 @@ func BuildUI(window fyne.Window) *UI {
 					dialog.ShowError(err, window)
 					actionStatus.SetText(fmt.Sprintf("Remove failed: %v", err))
 				}
-			}))
+			}, func(shortID string) { copyBridgeURL(window, shortID, bridgeNote.SetText) }))
 		}
 		rtspRowsContainer.Objects = objects
 		rtspRowsContainer.Refresh()
@@ -4744,7 +4778,7 @@ func BuildUI(window fyne.Window) *UI {
 	restartFromConfigBtn.Importance = widget.HighImportance
 	configurationContent = container.NewVBox(
 		newVerticalGap(4),
-		container.NewHBox(rescanBtn, restartFromConfigBtn),
+		container.NewHBox(rescanBtn, restartFromConfigBtn, newBridgeCheck(window, bridgeNote.SetText), bridgeNote),
 		newVerticalGap(8),
 		topConfigSections,
 		newVerticalGap(12),
