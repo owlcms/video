@@ -6,8 +6,8 @@ The replays application exposes a `replay` endpoint.  Accessing the URL `.../rep
 
 `/replay/1` always returns the latest *finished* clip for camera 1, the same one shown on the replays page. It never waits for a clip being recorded or trimmed: while the next athlete is lifting, it still returns the previous clip, and it answers "not found" at once if camera 1 has no clip.
 
-If Replays access tokens are enabled, create a separate token for OBS in
-**Replays > Access Tokens...**, then use
+If Video access tokens are in use, create a separate token for OBS in
+**Access Tokens...** and use the **OBS** button of its row, which copies
 `http://<video-host>:8091/replay/1?token=<token>` as the media source URL.
 Update the URL after regenerating the token. With no tokens configured, the
 existing URL works unchanged. For the Tracker OBS plugins, enter the token in
@@ -54,3 +54,14 @@ The macro detects the end of the `owlcmsDisplaySource` (top part).  It then swit
 ### 5. Multiple Replays
 
 If you want to show multiple angles, you will have one "end replay" macro for each camera. "end replay 1" macro will switch to the scene that shows "replay 2".  If "replay 2" is the last camera, then that macro switches to the normal scene.
+
+## Showing a live camera in OBS
+
+A running camera can be shown in OBS without making the OBS machine a UDP destination. This must first be turned on (see *Watching cameras live in a browser* in the README): the **Serve cameras to browsers** checkbox on the Configuration tab, next to **Restart Streams**, then **Cameras > Restart Streams**.
+
+1. In OBS, add a **Browser** source.
+2. Set the URL to `http://<video-host>:8091/camera/C1`, copied with the icon in the **URL** column of the camera on the Configuration tab
+3. Copy the address: while access is open, with the copy icon in the **URL** column of the Configuration tab; once access tokens are in use, with the camera button (**C1**, **C2**) of the OBS token's row in **Access Tokens...**.
+4. Set the width and height to your canvas size (for example 1920 x 1080). The picture fills the source without being cropped or stretched, on a black background.
+
+Nothing needs to be installed and the OBS machine needs no Internet access. If the camera is stopped or restarted, the source goes black and comes back by itself. While the cameras need no token, anyone who can reach the Video server can watch them, so use it on a trusted network. If the source shows nothing and `video.log` mentions a refused camera request, the token in the address was regenerated, revoked or has expired: copy the address again from its row in **Access Tokens...**.

@@ -232,6 +232,30 @@ forwarding on the video router for the required ports (e.g. 8080 for owlcms,
 
 ---
 
+## Viewing in a browser without a UDP destination
+
+Unicast needs every receiver to be a destination of the camera machine. Browsers, OBS *Browser Sources* and Tracker pages can instead pull the picture over HTTP from the Video server, on the same port as the replays page:
+
+    http://<video-host>:8091/camera/C1
+
+This is separate from the unicast destinations above. It is off by default and needs unicast mode. To use it, turn on the **Serve cameras to browsers** checkbox on the Configuration tab, next to **Restart Streams** (`httpBridge = true` in `[cameras]`) and use **Restart Streams**. See *Watching cameras live in a browser* in the README for the addresses, the access warning and the supported codecs.
+
+### How it works
+
+For each running camera, FFmpeg sends one more copy of the stream to a private UDP port on the camera machine itself (`127.0.0.1`, a port chosen by the operating system at each start, never shown or saved). The Video server reads that copy continuously and relays it to the browsers. It uses no extra FFmpeg process and no firewall rule, and the existing destinations are not changed.
+
+### Bandwidth
+
+Every viewer receives one full stream:
+
+| Source | Per viewer | 5 viewers |
+|--------|-----------|-----------|
+| Software encoder (`libx264`) | 4 Mb/s | 20 Mb/s |
+| Hardware encoder | 8 Mb/s | 40 Mb/s |
+| Copied camera H.264 (RTSP) | what the camera sends | |
+
+The local copy adds only loopback traffic. At most 16 viewers can watch the same camera.
+
 ## Switching between modes
 
 | From → To | Changes needed |
@@ -253,3 +277,12 @@ forwarding on the video router for the required ports (e.g. 8080 for owlcms,
 | replays gets no video | `config.toml` `[mpeg-ts]` still has `239.x.x.x` in unicast mode | Change `ip` to `0.0.0.0` |
 | High CPU on sender | Software encoding 2× 1080p streams | Check that hardware encoder (`h264_qsv`, `h264_nvenc`) is detected |
 | Video devices can't reach owlcms (double-NAT) | NAT blocks inbound from primary LAN | Port-forward owlcms port on the video router |
+| Browser address answers 404 | Serving cameras to browsers is off, or the short ID is wrong | Tick **Serve cameras to browsers** on the Configuration tab, use **Restart Streams**, and copy the address with the icon in the **URL** column (or, once access tokens are in use, from the token's row in **Access Tokens...**) |
+| Browser address answers 409 | Two cameras have the same short ID, for instance after editing `cameras.toml` by hand while Video was running (duplicates found when Video starts are renamed with a suffix such as `C1-2`) | Give each camera a different short ID, then **Restart Streams** |
+| Browser address answers 503 | The camera is not running | Start it from the Monitoring tab; an open page recovers by itself |
+| Browser address answers 401 | Access tokens are in use and the address has none, or its token is wrong, expired, revoked or was regenerated | Copy the address again from the token's row in **Access Tokens...** |
+| Nobody can view the cameras or the replays, **Access Tokens...** is red | Every access token has expired; expired tokens do not reopen access | In **Access Tokens...**, regenerate a token, or untick **Require an access token** to open access |
+| Browser address answers 429 | 16 viewers are already watching that camera | Close some viewers |
+| Browser page stays black | The browser cannot decode H.264 (embedded browsers), or the camera sends HEVC | Use Chrome, Edge, Firefox or Safari; check the codec in `/api/cameras/live` |
+| Browser feed is jumpy, `continuityGaps` grows in `/api/cameras/live` | The system drops UDP packets between FFmpeg and Video | On Linux raise `net.core.rmem_max` (Video asks for a 4 MiB receive buffer) |
+| Cameras say the browser feed needs unicast | `httpBridge` is on but multicast is selected | Enable unicast; multicast is left unchanged |
