@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,7 +25,6 @@ import (
 )
 
 var (
-	Server    *http.Server
 	templates *template.Template
 	upgrader  = websocket.Upgrader{
 		CheckOrigin: func(r *http.Request) bool { return true },
@@ -176,75 +176,197 @@ func init() {
 	}
 }
 
-// StartServer starts the HTTP server on the specified port.
-func StartServer(port int, availability ModuleAvailability) {
-	router := newRouter(availability)
+// RouteRegistrar adds a module's routes to the router. Registrars run each
+// time the router is built, so routes are registered once per server start.
+// available reports the modules currently served; handlers call it per request.
+type RouteRegistrar func(router *mux.Router, available func() ModuleAvailability)
 
-	addr := fmt.Sprintf(":%d", port)
-	Server = &http.Server{
-		Addr:    addr,
-		Handler: router,
-	}
-
-	// Start the WebSocket broadcaster
-	go handleMessages()
-
-	logging.InfoLogger.Printf("Starting HTTP server on %s (cameras available: %t, replays available: %t)\n", addr, availability.Cameras, availability.Replays)
-	if err := Server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logging.ErrorLogger.Printf("Failed to start server: %v", err)
-	}
+// moduleGate holds which modules are available. Handlers consult it on every
+// request, so availability changes without rebuilding routes or restarting the
+// server.
+type moduleGate struct {
+	mu           sync.RWMutex
+	availability ModuleAvailability
 }
 
-func newRouter(availability ModuleAvailability) *mux.Router {
-	router := mux.NewRouter()
-	if availability.Cameras {
-		router.HandleFunc("/api/cameras/config", handleCamerasConfig)
-	} else {
-		router.HandleFunc("/api/cameras/config", handleCamerasUnavailable)
+func newModuleGate(availability ModuleAvailability) *moduleGate {
+	return &moduleGate{availability: availability}
+}
+
+func (g *moduleGate) set(availability ModuleAvailability) {
+	g.mu.Lock()
+	g.availability = availability
+	g.mu.Unlock()
+}
+
+func (g *moduleGate) get() ModuleAvailability {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.availability
+}
+
+// requireCameras serves next only while the Cameras module is available.
+func (g *moduleGate) requireCameras(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !g.get().Cameras {
+			handleCamerasUnavailable(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requireReplays serves next only while the Replays module is available.
+func (g *moduleGate) requireReplays(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !g.get().Replays {
+			handleReplaysUnavailable(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// lifecycle is the single HTTP server of the process. It is started once by
+// the application and stopped once at exit; modules only register routes and
+// push their settings.
+var lifecycle = struct {
+	sync.Mutex
+	server          *http.Server
+	port            int
+	gate            *moduleGate
+	registrars      []RouteRegistrar
+	shutdownHooks   []func()
+	messagesStarted bool
+}{gate: newModuleGate(ModuleAvailability{})}
+
+// SetPort sets the port used by Start. A running server keeps its port until the
+// application is restarted.
+func SetPort(port int) {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	if lifecycle.server != nil && lifecycle.port != port {
+		logging.WarningLogger.Printf("HTTP port changed from %d to %d: takes effect after the application is restarted", lifecycle.port, port)
+		return
+	}
+	lifecycle.port = port
+}
+
+// Port is the port the HTTP server uses, or will use once started.
+func Port() int {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	return lifecycle.port
+}
+
+// SetAvailability updates which modules are served. It applies to the running
+// server immediately.
+func SetAvailability(availability ModuleAvailability) {
+	lifecycle.gate.set(availability)
+}
+
+// RegisterRoutes adds a module's routes to the server. It must be called before
+// Start.
+func RegisterRoutes(register RouteRegistrar) {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	lifecycle.registrars = append(lifecycle.registrars, register)
+}
+
+// RegisterOnShutdown adds a function called when the server is stopped, before
+// it waits for active handlers. Streaming modules use it to end long-lived
+// responses. It must be called before Start.
+func RegisterOnShutdown(hook func()) {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	lifecycle.shutdownHooks = append(lifecycle.shutdownHooks, hook)
+}
+
+// Start starts the HTTP server on the configured port. It returns once the port
+// is bound, and does nothing if the server is already running.
+func Start() error {
+	lifecycle.Lock()
+	defer lifecycle.Unlock()
+	if lifecycle.server != nil {
+		return nil
+	}
+	if lifecycle.port <= 0 {
+		return fmt.Errorf("HTTP server port is not configured")
 	}
 
+	router := buildRouter(lifecycle.gate, lifecycle.registrars)
+	addr := fmt.Sprintf(":%d", lifecycle.port)
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", addr, err)
+	}
+	server := &http.Server{Addr: addr, Handler: router}
+	for _, hook := range lifecycle.shutdownHooks {
+		server.RegisterOnShutdown(hook)
+	}
+	lifecycle.server = server
+
+	if !lifecycle.messagesStarted {
+		lifecycle.messagesStarted = true
+		go handleMessages()
+	}
+
+	availability := lifecycle.gate.get()
+	logging.InfoLogger.Printf("Starting HTTP server on %s (cameras available: %t, replays available: %t)\n", addr, availability.Cameras, availability.Replays)
 	if availability.Replays {
-		registerReplayRoutes(router)
-	} else {
-		registerUnavailableReplayRoutes(router)
+		logging.InfoLogger.Printf("Serving video files from %s\n", config.GetVideoDir())
+	}
+	go func() {
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			logging.ErrorLogger.Printf("HTTP server failed: %v", err)
+		}
+	}()
+	return nil
+}
+
+// newRouter builds a router with the registered module routes and a fixed
+// initial availability, independent of the running server.
+func newRouter(availability ModuleAvailability) *mux.Router {
+	lifecycle.Lock()
+	registrars := append([]RouteRegistrar(nil), lifecycle.registrars...)
+	lifecycle.Unlock()
+	return buildRouter(newModuleGate(availability), registrars)
+}
+
+func buildRouter(gate *moduleGate, registrars []RouteRegistrar) *mux.Router {
+	router := mux.NewRouter()
+	router.Handle("/api/cameras/config", gate.requireCameras(http.HandlerFunc(handleCamerasConfig)))
+	registerReplayRoutes(router, gate)
+	for _, register := range registrars {
+		register(router, gate.get)
 	}
 	return router
 }
 
-func registerReplayRoutes(router *mux.Router) {
+func registerReplayRoutes(router *mux.Router, gate *moduleGate) {
+	replaysOnly := gate.requireReplays
 
 	// Serve static files from embedded filesystem
 	fileServer := http.FileServer(getFileSystem())
-	router.PathPrefix("/static/").Handler(http.StripPrefix("/static/", fileServer))
+	router.PathPrefix("/static/").Handler(replaysOnly(http.StripPrefix("/static/", fileServer)))
 
-	// Serve video files
-	x := config.GetVideoDir()
-	logging.InfoLogger.Printf("Serving video files from %s\n", x)
-	router.PathPrefix("/videos/").Handler(guardReplay("api", http.StripPrefix("/videos/", http.FileServer(http.Dir(x)))))
+	// Serve video files; the directory is resolved per request so a changed
+	// configuration applies without restarting the server.
+	videos := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.StripPrefix("/videos/", http.FileServer(http.Dir(config.GetVideoDir()))).ServeHTTP(w, r)
+	})
+	router.PathPrefix("/videos/").Handler(replaysOnly(guardReplay("api", videos)))
 
-	router.HandleFunc("/auth/token", handleTokenSignIn).Methods(http.MethodPost)
-	router.HandleFunc("/auth/signout", handleSignOut).Methods(http.MethodPost)
-	router.Handle("/", guardReplay("page", http.HandlerFunc(listFilesHandler)))
-	router.Handle("/api/sessions", guardReplay("api", http.HandlerFunc(handleReplaySessions)))
-	router.Handle("/api/sessions/{session}/lifts", guardReplay("api", http.HandlerFunc(handleReplaySessionLifts)))
-	router.Handle("/api/replay-state", guardReplay("api", http.HandlerFunc(handleReplayState)))
-	router.Handle("/ws", guardReplay("ws", http.HandlerFunc(handleWebSocket)))
+	router.Handle("/auth/token", replaysOnly(http.HandlerFunc(handleTokenSignIn))).Methods(http.MethodPost)
+	router.Handle("/auth/signout", replaysOnly(http.HandlerFunc(handleSignOut))).Methods(http.MethodPost)
+	router.Handle("/", replaysOnly(guardReplay("page", http.HandlerFunc(listFilesHandler))))
+	router.Handle("/api/sessions", replaysOnly(guardReplay("api", http.HandlerFunc(handleReplaySessions))))
+	router.Handle("/api/sessions/{session}/lifts", replaysOnly(guardReplay("api", http.HandlerFunc(handleReplaySessionLifts))))
+	router.Handle("/api/replay-state", replaysOnly(guardReplay("api", http.HandlerFunc(handleReplayState))))
+	router.Handle("/ws", replaysOnly(guardReplay("ws", http.HandlerFunc(handleWebSocket))))
 	// Accept /replay/{camera:[0-9]+} and /replay/{camera:[0-9]+}.mp4
-	router.Handle("/replay/{camera:[0-9]+}", guardReplay("api", http.HandlerFunc(handleReplay)))
-	router.Handle("/replay/{camera:[0-9]+}.mp4", guardReplay("api", http.HandlerFunc(handleReplay))).Name("replay-mp4")
-}
-
-func registerUnavailableReplayRoutes(router *mux.Router) {
-	unavailable := http.HandlerFunc(handleReplaysUnavailable)
-	router.PathPrefix("/static/").Handler(unavailable)
-	router.PathPrefix("/videos/").Handler(unavailable)
-	router.HandleFunc("/", handleReplaysUnavailable)
-	router.HandleFunc("/api/sessions", handleReplaysUnavailable)
-	router.HandleFunc("/api/sessions/{session}/lifts", handleReplaysUnavailable)
-	router.HandleFunc("/api/replay-state", handleReplaysUnavailable)
-	router.HandleFunc("/ws", handleReplaysUnavailable)
-	router.HandleFunc("/replay/{camera:[0-9]+}", handleReplaysUnavailable)
-	router.HandleFunc("/replay/{camera:[0-9]+}.mp4", handleReplaysUnavailable).Name("replay-mp4")
+	router.Handle("/replay/{camera:[0-9]+}", replaysOnly(guardReplay("api", http.HandlerFunc(handleReplay))))
+	router.Handle("/replay/{camera:[0-9]+}.mp4", replaysOnly(guardReplay("api", http.HandlerFunc(handleReplay)))).Name("replay-mp4")
 }
 
 func handleReplaysUnavailable(w http.ResponseWriter, _ *http.Request) {
@@ -524,19 +646,25 @@ func handleMessages() {
 	}
 }
 
-// StopServer gracefully shuts down the HTTP server
-func StopServer() {
-	if Server != nil {
-		logging.InfoLogger.Println("Shutting down HTTP server...")
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
+// Stop gracefully shuts down the HTTP server. It does nothing when the server is
+// not running. Only the application exit should call it: it disconnects every
+// viewer.
+func Stop() {
+	lifecycle.Lock()
+	server := lifecycle.server
+	lifecycle.server = nil
+	lifecycle.Unlock()
+	if server == nil {
+		return
+	}
 
-		if err := Server.Shutdown(ctx); err != nil {
-			logging.ErrorLogger.Printf("HTTP server forced shutdown: %v", err)
-		} else {
-			logging.InfoLogger.Println("HTTP server stopped gracefully")
-		}
-		Server = nil
+	logging.InfoLogger.Println("Shutting down HTTP server...")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := server.Shutdown(ctx); err != nil {
+		logging.ErrorLogger.Printf("HTTP server forced shutdown: %v", err)
+	} else {
+		logging.InfoLogger.Println("HTTP server stopped gracefully")
 	}
 }
 

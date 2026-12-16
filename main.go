@@ -175,6 +175,7 @@ func main() {
 		shutdownOnce.Do(func() {
 			camerasUI.Stop()
 			replays.Shutdown()
+			httpServer.Stop()
 		})
 	}
 	quit := func() {
@@ -225,7 +226,9 @@ func main() {
 	}()
 
 	window.Show()
-	replaysUI.StartServer(selection.cameras, replaysAvailable)
+	if err := httpServer.Start(); err != nil {
+		logging.ErrorLogger.Printf("Failed to start HTTP server: %v", err)
+	}
 	if selection.cameras {
 		camerasUI.Start()
 	}

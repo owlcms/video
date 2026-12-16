@@ -57,12 +57,6 @@ func beginStartupScan() (context.Context, bool) {
 	return ctx, true
 }
 
-func isTerminated() bool {
-	startupScanMu.Lock()
-	defer startupScanMu.Unlock()
-	return terminated
-}
-
 // stopServices tears down the Replays services. When terminal is true the
 // module is stopped for good and cannot be restarted.
 func stopServices(terminal bool) {
@@ -77,7 +71,6 @@ func stopServices(terminal bool) {
 	startupScanMu.Unlock()
 
 	recording.TerminateRecordings()
-	httpServer.StopServer()
 	monitor.DisconnectMQTT()
 }
 
@@ -446,7 +439,6 @@ type UI struct {
 	Content             fyne.CanvasObject
 	Menus               []*fyne.Menu
 	Start               func(camerasStartupComplete <-chan struct{})
-	StartServer         func(camerasAvailable, replaysAvailable bool)
 	SetCamerasAvailable func(bool)
 }
 
@@ -470,6 +462,12 @@ func Init(opts Options) error {
 
 	config.SetCameraConfigs(cfg.Cameras)
 	moduleConfig = cfg
+
+	// The HTTP server is owned by the application; the port and trusted proxies
+	// still come from the Replays configuration file.
+	httpServer.SetPort(cfg.Port)
+	httpServer.SetTrustedProxies(cfg.TrustedProxies)
+	httpServer.SetAvailability(httpServer.ModuleAvailability{Cameras: opts.CamerasAvailable, Replays: opts.Enabled})
 	if !opts.Enabled {
 		return nil
 	}
@@ -652,16 +650,6 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		startStartupScans(ctx, cfg, statusLabel, startupMessages, camerasStartupComplete)
 	}
-	startServer := func(camerasAvailable, replaysAvailable bool) {
-		if isTerminated() {
-			return
-		}
-		httpServer.SetTrustedProxies(cfg.TrustedProxies)
-		go httpServer.StartServer(cfg.Port, httpServer.ModuleAvailability{
-			Cameras: camerasAvailable,
-			Replays: replaysAvailable,
-		})
-	}
 	var restartMu sync.Mutex
 	restart := func() {
 		go func() {
@@ -669,8 +657,9 @@ func BuildUI(window fyne.Window) *UI {
 			defer restartMu.Unlock()
 
 			logging.InfoLogger.Println("Restarting replays module...")
+			// The HTTP server keeps running: viewers stay connected.
 			stopServices(false)
-			startServer(camerasAvailable, true)
+			httpServer.SetAvailability(httpServer.ModuleAvailability{Cameras: camerasAvailable, Replays: true})
 			start(nil)
 		}()
 	}
@@ -691,7 +680,6 @@ func BuildUI(window fyne.Window) *UI {
 		Content:             content,
 		Menus:               menus,
 		Start:               start,
-		StartServer:         startServer,
 		SetCamerasAvailable: setCamerasAvailable,
 	}
 }
