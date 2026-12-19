@@ -1,17 +1,14 @@
 **Change log**
 
-- 3.2.0: Cameras in a browser, restarting Replays no longer disconnects viewers, FFmpeg 9.1
-  - Works with FFmpeg 9.1, which control panel 3.12.0 installs. Cameras that use a GPU encoder (NVIDIA, AMD, Intel, VAAPI) failed to start with recent FFmpeg versions, because the `-thread_queue_size` option in `ffmpeg.toml` is no longer accepted before an input. If you use your own configuration directory with `--configDir`, delete its `ffmpeg.toml` and run Video once with `--extractConfig` to create the new one.
-  - On Windows, the GPU is detected again on computers that no longer have the `wmic` command, which recent Windows versions remove. Cameras fell back to software encoding on these computers.
-  - Cameras can be watched live in a web browser, an OBS Browser Source or a Tracker page at `/camera/<short ID>`, with no UDP destination to configure and nothing to install on the viewer. The raw MPEG-TS stream is at `/api/cameras/stream/<short ID>` and a list of the cameras at `/api/cameras/live`. It is off by default: turn on the **Serve cameras to browsers** checkbox on the Configuration tab, next to **Restart Streams** (`httpBridge` in `[cameras]`) and use **Restart Streams**. It needs unicast mode. While no access token exists, anyone who can reach the Video server can watch; once one exists, the cameras need it like the replays. See the README.
-  - The access tokens are now Video access tokens: any valid token opens the replays page, the replay videos and the cameras served to browsers, and the same rule applies to all of them (open while there is no token, protected once one exists). **Require an access token** and **Access Tokens...** are on the Replays tab and on the Configuration tab. Camera addresses take the token as `?token=TOKEN` (or a Bearer header), and the page passes it on to its own video request.
-  - Tokens can be copied at any time. Each row of **Access Tokens...** copies its token, or an address with it: the replays page for a browser or Tracker, the OBS replay address, the public sign-in address when `publicUrl` is set, and each camera served to browsers. The token is kept encrypted, with its key in `~/.owlcms/video-access.aes`, and never displayed. Tokens made by an earlier version still work, but must be regenerated once to be copied.
-  - On the Configuration tab, a copy icon in each camera row copies its browser address while access is open; once tokens are in use, it opens **Access Tokens...**, where the camera button of a token's row copies the address with that token.
-  - A short ID you edit can only contain letters, digits, `-` and `_`, and the Cameras configuration refuses a short ID that another camera already uses. A short ID repeated in the configuration is renamed with a suffix (`C1`, `C1-2`, `C1-3`) when it is loaded, and logged.
-  - **Restart Replays** no longer stops the web server, so browsers watching a camera or the replays stay connected. The web server now stops only when Video quits.
-  - With several unicast destinations, the MPEG-TS muxer options (`resend_headers`, `initial_discontinuity`) were silently ignored by FFmpeg; they are now applied to every destination.
+- 3.2.0: Cameras in a browser, FFmpeg 9.1
+  - Cameras can be watched live in a web browser, an OBS Browser Source or a Tracker page. Turn on **Serve cameras to browsers** on the Configuration tab, then use **Restart Streams**. See the README.
+  - Access tokens now protect the cameras as well as the replays, and can be copied at any time from **Access Tokens...**. Existing tokens still work, but must be regenerated once to be copied.
+  - Works with FFmpeg 9.1, which control panel 3.12.0 installs.
+  - On recent Windows versions, the GPU is detected again instead of falling back to software encoding.
+  - **Restart Replays** no longer disconnects the browsers that are watching.
+  - Camera short IDs must be unique, and can only contain letters, digits, `-` and `_`.
 
-- 3.1.0-rc01: Replays access tokens, latest-clip endpoint, unicast fixes
+- 3.1.0: Replays access tokens, latest-clip endpoint, unicast fixes
   - Replays can be protected with named, individually revocable 21-day viewer
     tokens managed from **Replays > Access Tokens...**. Browser sign-in,
     token-bearing replay URLs and HTTPS reverse proxies are supported. With no
