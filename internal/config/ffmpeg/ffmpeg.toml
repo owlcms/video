@@ -71,7 +71,7 @@
     name = "h264_nvenc"
     description = "NVIDIA GPU (NVENC)"
     gpuVendors = ["nvidia"]
-    inputParameters = "-rtbufsize 512M -thread_queue_size 4096"
+    inputParameters = "-rtbufsize 512M"
     videoFilter = "format=yuv420p"
     # -bf 0 disables B-frames (PTS==DTS, monotonic, safe for `-c copy` cuts).
     # -no-scenecut 1 keeps a fixed keyframe cadence (-g is added by cameras code).
@@ -83,7 +83,7 @@
     name = "h264_amf"
     description = "AMD GPU (AMF)"
     gpuVendors = ["amd"]
-    inputParameters = "-rtbufsize 512M -thread_queue_size 4096"
+    inputParameters = "-rtbufsize 512M"
     videoFilter = "format=yuv420p"
     # -bf 0 + low-latency usage avoids reorder delay; profile main for compatibility.
     outputParameters = "-c:v h264_amf -usage lowlatency -profile:v main -rc cbr -b:v 8M -maxrate 8M -bufsize 8M -bf 0"
@@ -94,7 +94,7 @@
     platform = "v4l2"
     description = "Intel GPU (QSV / Xe)"
     gpuVendors = ["intel"]
-    inputParameters = "-init_hw_device qsv=hw:/dev/dri/renderD128 -filter_hw_device hw -rtbufsize 512M -thread_queue_size 4096"
+    inputParameters = "-init_hw_device qsv=hw:/dev/dri/renderD128 -filter_hw_device hw -rtbufsize 512M"
     videoFilter = "format=nv12"
     # QSV defaults to 3 B-frames and idr_interval=0 (only frame 0 is a real IDR).
     # That makes downstream `-c copy` trims unplayable. Force:
@@ -110,7 +110,7 @@
     platform = "v4l2"
     description = "VAAPI (AMD/Intel on Linux)"
     gpuVendors = ["amd", "intel"]
-    inputParameters = "-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va -rtbufsize 512M -thread_queue_size 4096"
+    inputParameters = "-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va -rtbufsize 512M"
     videoFilter = "format=nv12,hwupload"
     # -bf 0 ensures monotonic DTS for downstream `-c copy` trims.
     # Note: h264_vaapi does not support -rc_mode; CBR is achieved via matching -b:v/-maxrate/-bufsize.
@@ -129,7 +129,7 @@
     platform = "dshow"
     description = "Intel GPU (QSV on Windows)"
     gpuVendors = ["intel"]
-    inputParameters = "-init_hw_device qsv=hw -filter_hw_device hw -rtbufsize 512M -thread_queue_size 4096"
+    inputParameters = "-init_hw_device qsv=hw -filter_hw_device hw -rtbufsize 512M"
     videoFilter = "format=nv12"
     # See QSV (v4l2) block above for the rationale of -bf 0 / -idr_interval 1 /
     # -forced_idr 1 / -async_depth 1. These are required so trims with `-c copy`
