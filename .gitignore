@@ -48,7 +48,6 @@ fyne-cross/
 /config.toml
 video_config/
 /config/
-auto.toml
 go.work.sum
 /video
 /Video.app/

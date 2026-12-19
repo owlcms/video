@@ -39,7 +39,6 @@ var (
 	Verbose       bool
 	NoVideo       bool
 	NoMQTT        bool
-	AutoTomlDir   string
 	ConfigDir     string // config dir holding the three .toml files (set by --configDir)
 	InstallDir    string
 	videoDir      string
@@ -130,7 +129,7 @@ func IsLocalDevRuntime() bool {
 }
 
 // GetInstallDir returns the configuration directory holding cameras.toml,
-// replays.toml, ffmpeg.toml and the generated auto.toml.
+// replays.toml and ffmpeg.toml.
 func GetInstallDir() string {
 	if ConfigDir != "" {
 		return ConfigDir

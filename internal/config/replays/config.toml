@@ -43,18 +43,8 @@ logFfmpeg = false
 
 # Camera source loading in replays:
 # 1) [mpeg-ts] section above (when enabled = true)
-# 2) when mpeg-ts is disabled, auto.toml and config.toml camera sections are merged
-#    - auto.toml [cameraN] sections load first
-#    - config.toml [windows*]/[linux*] sections append additional sources
-#    - matching manual sources override the same source from auto.toml
-# If no source is configured by any of the above, replays starts with no camera sources.
-
-
-# Recommended workflow:
-# - leave auto.toml as the generated baseline
-# - keep config.toml camera sections only for manual additions or explicit overrides
-# - if you want to take things over manually, copy the required camera definitions from auto.toml into
-#   config.toml [windows*]/[linux*] sections, then remove auto.toml.
+# 2) when mpeg-ts is disabled, the [windows*]/[linux*] sections of this file
+# If no source is configured by either of the above, replays starts with no camera sources.
 #
 # Example manual RTSP source for standalone Replays:
 # - disable [mpeg-ts] above
@@ -68,5 +58,3 @@ logFfmpeg = false
 #     outputParameters = "-c:v copy -an"
 #     recode = false
 #
-# Note: the merge/precedence rules above apply only to camera source sections.
-# Non-camera settings in this file (port, videoDir, owlcms, etc.) are read only from config.toml.

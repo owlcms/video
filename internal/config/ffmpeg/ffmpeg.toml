@@ -4,7 +4,7 @@
 #
 # This file defines shared encoder and camera-selection behavior used by:
 #  - cameras (multicast emitter)
-#  - replays:  auto.toml generation, legacy compatibility
+#  - replays:  camera detection, legacy compatibility
 #
 # cameras app
 # - input
@@ -14,14 +14,7 @@
 #   - H.264 input is copied (no re-encode)
 #   - MJPEG and raw inputs are encoded to H.264 using the settings in the encoder blocks
 #
-# replays app (this file is used for auto.toml generation)
-# - input
-#   - input format is obtained by probing cameras
-#   - format preference is defined in [cameras] priorities
-# - recording output in auto.toml
-#   - H.264 input is copied
-#   - MJPEG input is copied with recode=true (unlike cameras, no live encoding; recoding happens during trimming)
-#   - raw input uses encoder block settings to produce H.264 (or software fallback when no hardware encoder is available)
+# replays app
 # - trim/finalize output
 #   - MJPEG recode path currently uses built-in software libx264 settings (not encoder blocks, since it is done during trimming and not real time)
 

@@ -1,10 +1,7 @@
 package recording
 
 import (
-	"os"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -198,44 +195,6 @@ func TestRunAVFoundationProbeStopsTimedOutProcess(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("runAVFoundationProbe() took %s to stop timed-out process", elapsed)
-	}
-}
-
-func TestWriteAutoConfigUsesAVFoundationInputSyntax(t *testing.T) {
-	outputPath := filepath.Join(t.TempDir(), "auto.toml")
-	config := &ffmpegcfg.Config{
-		Software: ffmpegcfg.SoftwareEncoder{OutputParameters: "-c:v libx264"},
-		Encoders: []ffmpegcfg.EncoderConfig{{
-			Name:             "h264_videotoolbox",
-			Platform:         "avfoundation",
-			OutputParameters: "-c:v h264_videotoolbox",
-			VideoFilter:      "format=nv12",
-		}},
-	}
-	cameras := []DetectedCamera{{
-		Name:   "MacBook Air Camera",
-		Device: "0",
-		Format: "avfoundation",
-		PixFmt: "uyvy422",
-		Size:   "1920x1080",
-		Fps:    30,
-	}}
-
-	if err := writeAutoConfig(outputPath, cameras, nil, config); err != nil {
-		t.Fatalf("writeAutoConfig() error = %v", err)
-	}
-	contents, err := os.ReadFile(outputPath)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	generated := string(contents)
-	for _, want := range []string{"camera = '0:none'", "format = 'avfoundation'", "-pixel_format uyvy422"} {
-		if !strings.Contains(generated, want) {
-			t.Fatalf("generated config missing %q:\n%s", want, generated)
-		}
-	}
-	if strings.Contains(generated, "-input_format uyvy422") {
-		t.Fatalf("generated config used V4L2 syntax:\n%s", generated)
 	}
 }
 
