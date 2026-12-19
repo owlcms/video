@@ -583,39 +583,6 @@ func sortedVendorKeys(vendors map[string]bool) []string {
 	return keys
 }
 
-// detectGPUVendorsWindows uses wmic to enumerate GPU adapters on Windows.
-func detectGPUVendorsWindows(vendors map[string]bool) map[string]bool {
-	cmd := CreateHiddenCmd("wmic", "path", "win32_VideoController", "get", "Name")
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		logging.InfoLogger.Printf("Could not query GPU via wmic: %v", err)
-		return vendors
-	}
-
-	for _, line := range strings.Split(strings.ToLower(out.String()), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || line == "name" {
-			continue
-		}
-		if strings.Contains(line, "nvidia") && !vendors["nvidia"] {
-			logging.InfoLogger.Printf("NVIDIA detected via wmic (%s)", line)
-			vendors["nvidia"] = true
-		}
-		if (strings.Contains(line, "amd") || strings.Contains(line, "radeon")) && !vendors["amd"] {
-			logging.InfoLogger.Printf("AMD detected via wmic (%s)", line)
-			vendors["amd"] = true
-		}
-		if strings.Contains(line, "intel") && !vendors["intel"] {
-			logging.InfoLogger.Printf("Intel detected via wmic (%s)", line)
-			vendors["intel"] = true
-		}
-	}
-
-	return vendors
-}
-
 func summarizeEncoderProbeError(stderr string) string {
 	stderr = strings.TrimSpace(stderr)
 	if stderr == "" {

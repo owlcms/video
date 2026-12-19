@@ -51,3 +51,8 @@ func canonicalExecutablePath(path string) string {
 	}
 	return filepath.Clean(path)
 }
+
+// detectGPUVendorsWindows is only used on Windows.
+func detectGPUVendorsWindows(vendors map[string]bool) map[string]bool {
+	return vendors
+}
