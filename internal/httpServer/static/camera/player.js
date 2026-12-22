@@ -129,12 +129,33 @@
     }
   }
 
+  // Shows the picture as soon as the video element has a frame to display. The
+  // watchdog also does this, but only once a second, only when the clock has
+  // moved, and its timer may be slowed down in a page that is not in front.
+  // Without this the page can stay black although the picture is available.
+  // Counts as progress: the stall timer and the retry delay are reset.
+  function revealIfReady() {
+    if (torndown || !player || retryTimer !== null) {
+      return;
+    }
+    if (video.readyState >= 2) {
+      lastTime = video.currentTime;
+      lastAdvance = Date.now();
+      attempt = 0;
+      show(true);
+    }
+  }
+
   // A hidden page may have been throttled; return to the live edge.
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) {
       check();
     }
   });
+  // loadeddata: the first frame after (re)connecting, even if playback has not
+  // started (autoplay held back). playing: playback starts or resumes.
+  video.addEventListener('loadeddata', revealIfReady);
+  video.addEventListener('playing', revealIfReady);
 
   function teardown() {
     torndown = true;
