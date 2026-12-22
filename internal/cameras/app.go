@@ -2530,12 +2530,14 @@ func (e *portTableEntry) FocusLost() {
 
 // UI exposes the Cameras module tabs, menus and lifecycle hooks to the host application.
 type UI struct {
-	Monitoring      fyne.CanvasObject
-	Configuration   fyne.CanvasObject
-	Menus           []*fyne.Menu
-	Start           func()
-	StartupComplete <-chan struct{}
-	Stop            func()
+	Monitoring fyne.CanvasObject
+	// SetMonitoringFooter shows content under the camera table, or none if nil.
+	SetMonitoringFooter func(fyne.CanvasObject)
+	Configuration       fyne.CanvasObject
+	Menus               []*fyne.Menu
+	Start               func()
+	StartupComplete     <-chan struct{}
+	Stop                func()
 }
 
 func monitoringCameraName(name string) string {
@@ -2563,6 +2565,7 @@ func BuildUI(window fyne.Window) *UI {
 		encoderStatusLabel.SetText(encoderSummaryText(currentEncoder, ffmpegConfig))
 	}
 	var monitoringSources []sourceSpec
+	var monitoringBody *fyne.Container
 
 	var clipLinkTimer *time.Timer
 	scheduleClipHide := func(d time.Duration) {
@@ -3667,6 +3670,9 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		monitoringSources = sortedSpecsByPort(sources)
 		table.Refresh()
+		if monitoringBody != nil {
+			monitoringBody.Refresh() // the table height follows the number of cameras
+		}
 	}
 
 	refreshInventoryFromConfig = func(reloadRows bool) {
@@ -4773,6 +4779,11 @@ func BuildUI(window fyne.Window) *UI {
 	)
 
 	monitoringTable := container.NewScroll(table)
+	monitoringRowHeight := container.NewStack(widget.NewLabel("template"), widget.NewButton("Action", nil)).MinSize().Height
+	monitoringFooter := container.NewStack()
+	monitoringBody = container.New(&monitoringBodyLayout{tableHeight: func() float32 {
+		return tableRowsHeight(len(monitoringSources)+1, monitoringRowHeight)
+	}}, monitoringTable, monitoringFooter)
 	monitoringTab := container.NewBorder(
 		container.NewVBox(
 			cameraStatusLabel,
@@ -4781,7 +4792,7 @@ func BuildUI(window fyne.Window) *UI {
 		nil,
 		nil,
 		nil,
-		monitoringTable,
+		monitoringBody,
 	)
 	rescanBtn.Importance = widget.HighImportance
 	restartFromConfigBtn := widget.NewButton("Restart Streams", func() {
@@ -4842,7 +4853,15 @@ func BuildUI(window fyne.Window) *UI {
 	}
 
 	return &UI{
-		Monitoring:      monitoringTab,
+		Monitoring: monitoringTab,
+		SetMonitoringFooter: func(footer fyne.CanvasObject) {
+			monitoringFooter.RemoveAll()
+			if footer != nil {
+				monitoringFooter.Add(footer)
+				footer.Show()
+			}
+			monitoringBody.Refresh()
+		},
 		Configuration:   configurationTab,
 		Menus:           menus,
 		Start:           startInitialDetection,

@@ -46,7 +46,7 @@ videos for OBS, and the cameras shown in browsers. There is one kind of token,
 and any valid token opens all of it. While there is no token, all of it is open
 to anyone who can reach the server; once one exists, all of it needs a token.
 
-**Require an access token** and **Access Tokens...** are on the Replays tab and
+**Require an access token** and **Access Tokens...** are on the Monitoring tab and
 on the Configuration tab; both places show the same setting. **Access Tokens...**
 (also in the **Replays** menu) lists the tokens, one row each, and ends with an
 empty row for the next one: type a name (a broadcaster, OBS, Tracker) and click

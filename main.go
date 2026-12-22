@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"image/color"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -12,9 +13,11 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 	"github.com/owlcms/video/internal/access"
 	"github.com/owlcms/video/internal/assets"
 	"github.com/owlcms/video/internal/camerabridge"
@@ -156,9 +159,10 @@ func main() {
 		return shortIDs
 	})
 
-	monitoringTab := container.NewTabItem("Monitoring", camerasUI.Monitoring)
+	// Monitoring shows the cameras, with the replays information under them.
+	monitoringContent := container.NewStack()
+	monitoringTab := container.NewTabItem("Monitoring", monitoringContent)
 	configurationTab := container.NewTabItem("Configuration", camerasUI.Configuration)
-	replaysTab := container.NewTabItem("Replays", replaysUI.Content)
 	tabs := container.NewAppTabs()
 
 	var (
@@ -166,17 +170,17 @@ func main() {
 		camerasItem, replaysItem *fyne.MenuItem
 	)
 	refreshTabs := func() {
-		visible := make([]*container.TabItem, 0, 3)
-		if selection.cameras {
-			visible = append(visible, monitoringTab, configurationTab)
-		}
-		if selection.replays {
-			visible = append(visible, replaysTab)
-		}
-		if len(visible) == 0 {
+		if !selection.cameras && !selection.replays {
 			selection.cameras = true
-			visible = append(visible, monitoringTab, configurationTab)
 		}
+		visible := []*container.TabItem{monitoringTab}
+		if selection.cameras {
+			visible = append(visible, configurationTab)
+		}
+		monitoringContent.Objects = []fyne.CanvasObject{
+			monitoringLayout(camerasUI, replaysUI.Content, selection),
+		}
+		monitoringContent.Refresh()
 		replaysUI.SetCamerasAvailable(selection.cameras)
 		camerasItem.Checked = selection.cameras
 		replaysItem.Checked = selection.replays
@@ -278,6 +282,21 @@ func main() {
 
 	shutdownModules()
 	cameras.Cleanup()
+}
+
+// monitoringLayout arranges the Monitoring tab for the selected modules. The
+// replays information sits under the camera table.
+func monitoringLayout(camerasUI *cameras.UI, replaysInfo fyne.CanvasObject, selection moduleSelection) fyne.CanvasObject {
+	camerasUI.SetMonitoringFooter(nil)
+	if !selection.cameras {
+		return replaysInfo
+	}
+	if selection.replays {
+		gap := canvas.NewRectangle(color.Transparent)
+		gap.SetMinSize(fyne.NewSize(0, 4*theme.Padding()))
+		camerasUI.SetMonitoringFooter(container.NewVBox(gap, widget.NewSeparator(), replaysInfo))
+	}
+	return camerasUI.Monitoring
 }
 
 func loadModuleSelection(preferences fyne.Preferences) moduleSelection {

@@ -283,7 +283,7 @@ func accessDelinquent(service *access.Service) bool {
 
 // newAccessRow is the row for who can use Video: a checkbox that makes the
 // replays and the cameras need an access token (or opens them again), and the
-// button that manages the tokens. The Replays tab and the Configuration tab show
+// button that manages the tokens. The Monitoring tab and the Configuration tab show
 // one each; both follow every change.
 func newAccessRow(window fyne.Window, cfg *replayscfg.Config, service *access.Service) fyne.CanvasObject {
 	status := widget.NewLabel("")
