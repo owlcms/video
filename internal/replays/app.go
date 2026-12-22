@@ -78,6 +78,7 @@ func stopServices(terminal bool) {
 // Shutdown stops all Replays services permanently; the module cannot be
 // restarted afterwards.
 func Shutdown() {
+	stopConnectionSync()
 	logging.InfoLogger.Println("Shutting down replays module...")
 	stopServices(true)
 	logging.InfoLogger.Println("Replays module shutdown complete")
@@ -98,14 +99,9 @@ func showOwlCMSServerAddress(cfg *replayscfg.Config, window fyne.Window) {
 	updateFunc := func() {
 		newAddress := entry.Text
 		if newAddress != "" {
-			cfg.OwlCMS = newAddress
-			configFilePath := moduleConfigPath
-			if err := replayscfg.UpdateConfigFile(configFilePath, newAddress); err != nil {
-				logging.ErrorLogger.Printf("Error updating config file: %v", err)
-				dialog.ShowError(err, window)
+			if !applyServerAddress(cfg, window, newAddress) {
 				return
 			}
-			go monitor.Reconnect(cfg)
 			dialog.ShowInformation("Success", "owlcms server address updated.", window)
 		}
 	}
@@ -326,13 +322,9 @@ func showPlatformSelection(cfg *replayscfg.Config, window fyne.Window) {
 	dialog := dialog.NewCustomConfirm("Platform Selection", "Update", "Cancel", content,
 		func(update bool) {
 			if update && combo.Selected != "" {
-				cfg.Platform = combo.Selected
-				configFilePath := moduleConfigPath
-				if err := replayscfg.UpdatePlatform(configFilePath, combo.Selected); err != nil {
-					dialog.ShowError(err, window)
+				if !applyPlatform(cfg, window, combo.Selected) {
 					return
 				}
-				go monitor.Reconnect(cfg)
 				dialog.ShowInformation("Success", "Platform updated.", window)
 			}
 		}, window)
@@ -510,7 +502,9 @@ func BuildUI(window fyne.Window) *UI {
 		initialStatus = "Error: " + err.Error()
 	}
 
-	topContainer := container.NewVBox(titleLabel, container.NewHBox(selectCamerasButton))
+	restartButton := widget.NewButton("Restart Replays", nil) // action set below
+	restartButton.Importance = widget.HighImportance          // same colour as Restart Streams
+	topContainer := container.NewVBox(titleLabel, container.NewHBox(selectCamerasButton, newConnectionRow(cfg, window), restartButton))
 
 	statusLabel := widget.NewLabel(initialStatus)
 	statusLabel.Wrapping = fyne.TextWrapWord
@@ -639,6 +633,7 @@ func BuildUI(window fyne.Window) *UI {
 			start(nil)
 		}()
 	}
+	restartButton.OnTapped = restart
 	replaysMenuItems = append(replaysMenuItems,
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem("Restart Replays", restart),
