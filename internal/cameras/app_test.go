@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -1499,8 +1500,9 @@ func TestUVCDeviceStartupProbeUsesStableAVFoundationName(t *testing.T) {
 
 	resolveAVFoundationStreamIndex(stream)
 
-	if got, want := avfoundationInput(stream.camera), deviceName+":none"; got != want {
-		t.Fatalf("avfoundationInput() = %q, want stable device input %q", got, want)
+	want := []string{"-i", deviceName + ":none"}
+	if got := recording.AVFoundationInputArgs(stream.camera); !slices.Equal(got, want) {
+		t.Fatalf("AVFoundationInputArgs() = %q, want stable device input %q", got, want)
 	}
 }
 

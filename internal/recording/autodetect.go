@@ -829,12 +829,10 @@ func ResolveAVFoundationDeviceIndex(name string) (string, bool) {
 
 func probeAVFoundationDevice(ffmpegPath string, device avfoundationDevice, cfg *ffmpeg.Config) *DetectedCamera {
 	// Probing opens and closes devices, which reassigns indices for the
-	// devices probed next, so address the device by name whenever possible.
-	input := device.index + ":none"
-	if !strings.Contains(device.name, ":") {
-		input = device.name + ":none"
-	}
-	modeProbe := CreateHiddenCmd(ffmpegPath, "-hide_banner", "-f", "avfoundation", "-framerate", "1000", "-i", input)
+	// devices probed next, so address the device by ID or name.
+	input := AVFoundationInputArgs(DetectedCamera{DeviceName: device.name, Device: device.index})
+	modeArgs := append([]string{"-hide_banner", "-f", "avfoundation", "-framerate", "1000"}, input...)
+	modeProbe := CreateHiddenCmd(ffmpegPath, modeArgs...)
 	var modeOutput bytes.Buffer
 	modeProbe.Stdout = &modeOutput
 	modeProbe.Stderr = &modeOutput
@@ -849,16 +847,16 @@ func probeAVFoundationDevice(ffmpegPath string, device avfoundationDevice, cfg *
 	}
 	best := PickBestCameraModeWithConfig(modes, cfg)
 
-	pixelProbe := CreateHiddenCmd(ffmpegPath,
+	pixelArgs := []string{
 		"-hide_banner",
 		"-f", "avfoundation",
 		"-framerate", strconv.Itoa(best.fps),
 		"-video_size", fmt.Sprintf("%dx%d", best.width, best.height),
 		"-pixel_format", "yuv420p",
-		"-i", input,
-		"-frames:v", "1",
-		"-f", "null", "-",
-	)
+	}
+	pixelArgs = append(pixelArgs, input...)
+	pixelArgs = append(pixelArgs, "-frames:v", "1", "-f", "null", "-")
+	pixelProbe := CreateHiddenCmd(ffmpegPath, pixelArgs...)
 	var pixelOutput bytes.Buffer
 	pixelProbe.Stdout = &pixelOutput
 	pixelProbe.Stderr = &pixelOutput

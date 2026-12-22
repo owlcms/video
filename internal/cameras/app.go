@@ -965,7 +965,7 @@ func buildStreamCommandSpecWithBridge(stream *cameraStream, mode streamOutputMod
 		args = append(args, "-pixel_format", cam.PixFmt)
 		args = append(args, "-video_size", cam.Size)
 		args = append(args, "-framerate", fmt.Sprintf("%d", cam.Fps))
-		args = append(args, "-i", avfoundationInput(cam))
+		args = append(args, recording.AVFoundationInputArgs(cam)...)
 
 	case "rtsp":
 		transport := strings.ToLower(strings.TrimSpace(stream.transport))
@@ -1108,15 +1108,6 @@ func applyTeeMuxerFlags(udpDest, mpegtsFlags string) string {
 	return strings.ReplaceAll(udpDest, teeMPEGTSLegPrefix, "[f=mpegts:mpegts_flags="+mpegtsFlags+":onfail=ignore]")
 }
 
-// avfoundationInput returns the ffmpeg "-i" value for an AVFoundation camera,
-// preferring the stable device name over the volatile numeric index.
-func avfoundationInput(cam recording.DetectedCamera) string {
-	if name, ok := recording.AVFoundationInputName(cam); ok {
-		return name + ":none"
-	}
-	return cam.Device + ":none"
-}
-
 func formatCommandLine(path string, args []string) string {
 	parts := make([]string, 0, len(args)+1)
 	parts = append(parts, strconv.Quote(path))
@@ -1237,7 +1228,8 @@ func resolveAVFoundationStreamIndex(stream *cameraStream) {
 	if stream == nil || stream.camera.Format != "avfoundation" {
 		return
 	}
-	if _, ok := recording.AVFoundationInputName(stream.camera); ok {
+	// The index is only used when the camera has neither unique ID nor usable name.
+	if args := recording.AVFoundationInputArgs(stream.camera); args[len(args)-1] != stream.camera.Device+":none" {
 		return
 	}
 	deviceName, ok := recording.AVFoundationDeviceName(stream.camera)
