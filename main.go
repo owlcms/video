@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"image/color"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -254,14 +252,17 @@ func main() {
 	window.SetCloseIntercept(requestQuit)
 
 	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+	notifyTermination(sigChan)
 	go func() {
-		<-sigChan
+		sig := <-sigChan
 		// Fyne handles this signal too and quits the app itself. Queuing our
 		// own quit races with that: once Fyne has terminated GLFW, a queued
 		// fyne.Do runs on this goroutine and closing the window panics.
-		// Only the modules are stopped here.
+		// Only the modules are stopped here, unless Fyne ignores the signal.
 		shutdownModules()
+		if mustQuitOnSignal(sig) {
+			fyne.Do(myApp.Quit)
+		}
 	}()
 
 	window.Show()
@@ -281,7 +282,6 @@ func main() {
 	myApp.Run()
 
 	shutdownModules()
-	cameras.Cleanup()
 }
 
 // monitoringLayout arranges the Monitoring tab for the selected modules. The

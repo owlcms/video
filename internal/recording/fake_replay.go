@@ -56,13 +56,13 @@ func RunFakeReplayTestContext(ctx context.Context, cameras []config.CameraConfig
 			args := buildRecordingArgs(filename, camera)
 			args = append(args[:len(args)-1], "-t", fmt.Sprintf("%.3f", duration.Seconds()), filename)
 			cmd := CreateFfmpegCmd(args, "replay sampling test")
-			if err := cmd.Start(); err != nil {
+			if err := startTracked(cmd); err != nil {
 				results[index] = FakeReplayResult{Camera: index + 1, Err: fmt.Errorf("start ffmpeg: %w", err)}
 				return
 			}
 
 			finished := make(chan error, 1)
-			go func() { finished <- cmd.Wait() }()
+			go func() { finished <- waitTracked(cmd) }()
 			select {
 			case err := <-finished:
 				if err != nil {

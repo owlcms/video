@@ -217,7 +217,7 @@ func StartRecording(fullName, liftTypeKey string, attemptNumber int) error {
 		}
 
 		logging.InfoLogger.Printf("Executing command for Camera %d: %s", i+1, cmd.String())
-		if err := cmd.Start(); err != nil {
+		if err := startTracked(cmd); err != nil {
 			stdin.Close()
 			return fmt.Errorf("failed to start ffmpeg for Camera %d: %w", i+1, err)
 		}
@@ -441,7 +441,7 @@ func StopRecording() (bool, error) {
 				// arriving on the UDP source — escalate to a hard kill so
 				// the recorder always tears down promptly.
 				done := make(chan error, 1)
-				go func() { done <- cmd.Wait() }()
+				go func() { done <- waitTracked(cmd) }()
 
 				var err error
 				select {

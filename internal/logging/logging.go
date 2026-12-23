@@ -54,9 +54,11 @@ func InitWithFile(logDirectory, logFileName string) error {
 	// Initialize writers based on platform
 	var infoWriter, warnWriter, errorWriter io.Writer
 	if hasConsole() {
-		infoWriter = io.MultiWriter(os.Stdout, logFile)
-		warnWriter = io.MultiWriter(os.Stdout, logFile)
-		errorWriter = io.MultiWriter(os.Stderr, logFile)
+		// The file comes first: MultiWriter stops at the first failed write, and
+		// the console rejects writes once its terminal is closed.
+		infoWriter = io.MultiWriter(logFile, os.Stdout)
+		warnWriter = io.MultiWriter(logFile, os.Stdout)
+		errorWriter = io.MultiWriter(logFile, os.Stderr)
 	} else {
 		infoWriter = logFile
 		warnWriter = logFile

@@ -65,3 +65,8 @@ func Assign(cmd *exec.Cmd) error {
 	}
 	return nil
 }
+
+// Release is a no-op on Windows: the job object tracks process lifetimes itself.
+func Release(cmd *exec.Cmd) error {
+	return nil
+}

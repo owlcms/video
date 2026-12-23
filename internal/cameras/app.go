@@ -419,12 +419,6 @@ func Init(opts Options) error {
 	return nil
 }
 
-// Cleanup performs the final ffmpeg teardown after the host window closes.
-func Cleanup() {
-	logging.InfoLogger.Printf("Camera UI exited; performing final ffmpeg cleanup")
-	jobutil.KillAllFFmpeg()
-}
-
 // Theme returns the Cameras table/row theme wrapped around the supplied base theme.
 func Theme(base fyne.Theme) fyne.Theme {
 	return appTheme{base}
@@ -1388,6 +1382,9 @@ func startStream(stream *cameraStream, callbacks *streamStartupCallbacks) (*exec
 	go monitorFFmpegErrors(stream, stderr)
 	go func() {
 		err := cmd.Wait()
+		if releaseErr := jobutil.Release(cmd); releaseErr != nil {
+			logging.WarningLogger.Printf("Failed to release ffmpeg from job control: %v", releaseErr)
+		}
 		// Unpublish the feed at once, before any diagnostic retry starts a new one.
 		feed.Close()
 		wasStopping := stream.isStopping()
@@ -2342,6 +2339,9 @@ func launchPreview(stream *cameraStream, onDone func()) error {
 	go logPreviewErrors(stream, stderr, cmd.Process.Pid)
 	go func() {
 		err := cmd.Wait()
+		if releaseErr := jobutil.Release(cmd); releaseErr != nil {
+			logging.WarningLogger.Printf("Failed to release ffplay from job control: %v", releaseErr)
+		}
 		if err != nil {
 			logging.InfoLogger.Printf("Preview process exited for %s [%s] with error after %s: %v", stream.camera.Name, stream.shortID, time.Since(startTime), err)
 		} else {
@@ -4475,7 +4475,6 @@ func BuildUI(window fyne.Window) *UI {
 		for _, stream := range *currentStreams {
 			stopProcess(stream, "restart or shutdown all streams")
 		}
-		jobutil.KillAllFFmpeg()
 	}
 
 	restartWithInventory = func(inv sourceInventory, successMessage string) {
