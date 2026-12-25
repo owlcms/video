@@ -1,5 +1,12 @@
 **Change log**
 
+- 3.3.0: Replays on the Monitoring tab, camera and shutdown fixes
+  - The **Replays** tab is gone. Its content is now on the **Monitoring** tab, under the camera table.
+  - The owlcms server address and the platform can be changed, and the replays restarted, directly from the replays row, using **Restart Replays**.
+  - On macOS, cameras are now opened by their unique ID. **Restart Streams** could fail, or show another camera's picture.
+  - On macOS and Linux, FFmpeg processes are no longer left running when Video is stopped or dies, including when its terminal is closed.
+  - Cameras watched in a browser show their picture as soon as it is available.
+
 - 3.2.0: Cameras in a browser, FFmpeg 9.1
   - Cameras can be watched live in a web browser, an OBS Browser Source or a Tracker page. Turn on **Serve cameras to browsers** on the Configuration tab, then use **Restart Streams**. See the README.
   - Access tokens now protect the cameras as well as the replays, and can be copied at any time from **Access Tokens...**. Existing tokens still work, but must be regenerated once to be copied.
