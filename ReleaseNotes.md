@@ -6,6 +6,7 @@
   - On macOS, cameras are now opened by their unique ID. **Restart Streams** could fail, or show another camera's picture.
   - On macOS and Linux, FFmpeg processes are no longer left running when Video is stopped or dies, including when its terminal is closed.
   - Cameras watched in a browser show their picture as soon as it is available.
+  - With owlcms 70, the replays page and the status messages show the preferred name of the athlete. The replay files are still named after the registration name.
 
 - 3.2.0: Cameras in a browser, FFmpeg 9.1
   - Cameras can be watched live in a web browser, an OBS Browser Source or a Tracker page. Turn on **Serve cameras to browsers** on the Configuration tab, then use **Restart Streams**. See the README.
