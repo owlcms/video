@@ -14,7 +14,8 @@ var (
 	LastDecisionTime  int64
 
 	// New state variables
-	CurrentAthlete      string
+	CurrentAthlete      string // Registration name, used to name the files
+	CurrentDisplayName  string // Name shown on the screens
 	CurrentLiftType     string
 	CurrentAttempt      int
 	StopRequestCount    int
@@ -25,6 +26,7 @@ var (
 
 type StartMessage struct {
 	AthleteName   string `json:"athleteName"`
+	DisplayName   string `json:"displayName"` // Not sent by owlcms before version 70
 	AttemptNumber int    `json:"attemptNumber"`
 	LiftType      string `json:"liftType"`
 	Session       string `json:"session"` // Add session field
@@ -55,6 +57,10 @@ func UpdateStateFromStartMessage(message string) {
 	logging.Trace("Parsed start message: %+v", startMsg)
 
 	CurrentAthlete = startMsg.AthleteName
+	CurrentDisplayName = startMsg.DisplayName
+	if CurrentDisplayName == "" {
+		CurrentDisplayName = startMsg.AthleteName
+	}
 	CurrentAttempt = startMsg.AttemptNumber
 	CurrentLiftType = startMsg.LiftType
 	CurrentSession = startMsg.Session

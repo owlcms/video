@@ -272,7 +272,7 @@ func handleStart(payload string) {
 	// Clean up old .mkv files in the video directory
 	cleanUpOldMkvFiles()
 
-	if err := recording.StartRecording(state.CurrentAthlete, state.CurrentLiftType, state.CurrentAttempt); err != nil {
+	if err := recording.StartRecording(state.CurrentAthlete, state.CurrentDisplayName, state.CurrentLiftType, state.CurrentAttempt); err != nil {
 		logging.ErrorLogger.Printf("Failed to start recording: %v", err)
 		return
 	}

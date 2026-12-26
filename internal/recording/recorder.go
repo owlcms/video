@@ -162,8 +162,9 @@ func probeVideoDurationMs(filePath string) int64 {
 	return int64(seconds*1000.0 + 0.5)
 }
 
-// StartRecording starts recording videos using ffmpeg for all configured cameras
-func StartRecording(fullName, liftTypeKey string, attemptNumber int) error {
+// StartRecording starts recording videos using ffmpeg for all configured cameras.
+// The files are named after fullName, the status messages show displayName.
+func StartRecording(fullName, displayName, liftTypeKey string, attemptNumber int) error {
 	Recording = true
 	cameras := config.GetCameraConfigs()
 	if len(cameras) == 0 {
@@ -181,10 +182,10 @@ func StartRecording(fullName, liftTypeKey string, attemptNumber int) error {
 		}
 	}
 
-	displayName := strings.ReplaceAll(fullName, "_", " ")
 	currentAttempt = httpServer.StatusAttemptDetails{
 		Session:       state.CurrentSession,
-		AthleteName:   displayName,
+		AthleteName:   strings.ReplaceAll(fullName, "_", " "),
+		DisplayName:   displayName,
 		LiftType:      liftTypeKey,
 		AttemptNumber: attemptNumber,
 	}
@@ -233,7 +234,7 @@ func StartRecording(fullName, liftTypeKey string, attemptNumber int) error {
 	state.LastTimerStopTime = 0
 
 	httpServer.SendStatusWithDetails(httpServer.Recording, fmt.Sprintf("Recording: %s - %s attempt %d",
-		currentAttempt.AthleteName,
+		currentAttempt.DisplayName,
 		currentAttempt.LiftType,
 		currentAttempt.AttemptNumber), currentAttempt)
 
@@ -343,6 +344,7 @@ func StopRecordingAndTrim(decisionTime int64) error {
 	attemptDetails := currentAttempt
 	if attemptDetails.AthleteName == "" {
 		attemptDetails.AthleteName = strings.ReplaceAll(state.CurrentAthlete, "_", " ")
+		attemptDetails.DisplayName = state.CurrentDisplayName
 	}
 	if attemptDetails.LiftType == "" {
 		attemptDetails.LiftType = state.CurrentLiftType
@@ -384,8 +386,12 @@ func StopRecordingAndTrim(decisionTime int64) error {
 	}
 	attemptDetails.Session = sessionDir
 
+	if err := httpServer.RememberDisplayName(sessionDir, attemptDetails.AthleteName, attemptDetails.DisplayName); err != nil {
+		logging.ErrorLogger.Printf("Failed to save the display name of %s: %v", attemptDetails.AthleteName, err)
+	}
+
 	// Update status to "Trimming videos for XXX attempt YYY"
-	statusMessage := fmt.Sprintf("Trimming videos for %s -- %s attempt %d", attemptDetails.AthleteName, attemptDetails.LiftType, attemptDetails.AttemptNumber)
+	statusMessage := fmt.Sprintf("Trimming videos for %s -- %s attempt %d", attemptDetails.DisplayName, attemptDetails.LiftType, attemptDetails.AttemptNumber)
 	httpServer.SendStatusWithDetails(httpServer.Trimming, statusMessage, attemptDetails)
 
 	var wg sync.WaitGroup

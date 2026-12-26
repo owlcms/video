@@ -20,7 +20,8 @@ type StatusMessage struct {
 	Code          StatusCode `json:"code"`
 	Text          string     `json:"text"`
 	Session       string     `json:"session"`
-	AthleteName   string     `json:"athleteName,omitempty"`
+	AthleteName   string     `json:"athleteName,omitempty"` // as in the file names
+	DisplayName   string     `json:"displayName,omitempty"` // as shown on the screens
 	LiftType      string     `json:"liftType,omitempty"`
 	AttemptNumber int        `json:"attemptNumber,omitempty"`
 	// Cameras is populated for the Ready message and carries the per-camera
@@ -33,6 +34,7 @@ type StatusMessage struct {
 type StatusAttemptDetails struct {
 	Session       string
 	AthleteName   string
+	DisplayName   string
 	LiftType      string
 	AttemptNumber int
 }
@@ -55,8 +57,13 @@ func buildStatusMessageWithDetails(code StatusCode, text string, details StatusA
 		session = state.CurrentSession
 	}
 	athleteName := details.AthleteName
+	displayName := details.DisplayName
 	if athleteName == "" {
 		athleteName = state.CurrentAthlete
+		displayName = state.CurrentDisplayName
+	}
+	if displayName == "" {
+		displayName = athleteName
 	}
 	liftType := details.LiftType
 	if liftType == "" {
@@ -72,6 +79,7 @@ func buildStatusMessageWithDetails(code StatusCode, text string, details StatusA
 		Text:          text,
 		Session:       session,
 		AthleteName:   athleteName,
+		DisplayName:   displayName,
 		LiftType:      liftType,
 		AttemptNumber: attemptNumber,
 	}

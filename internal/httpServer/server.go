@@ -76,6 +76,7 @@ type ReplayCameraState struct {
 	Filename      string `json:"filename,omitempty"`
 	VideoPath     string `json:"videoPath,omitempty"`
 	AthleteName   string `json:"athleteName,omitempty"`
+	DisplayName   string `json:"displayName,omitempty"`
 	LiftType      string `json:"liftType,omitempty"`
 	AttemptNumber int    `json:"attemptNumber,omitempty"`
 	Timestamp     string `json:"timestamp,omitempty"`
@@ -86,6 +87,7 @@ type ReplayStateResponse struct {
 	ActiveSession       string              `json:"activeSession,omitempty"`
 	ResolvedSession     string              `json:"resolvedSession,omitempty"`
 	CurrentAthlete      string              `json:"currentAthlete,omitempty"`
+	CurrentDisplayName  string              `json:"currentDisplayName,omitempty"`
 	CurrentLiftType     string              `json:"currentLiftType,omitempty"`
 	CurrentAttempt      int                 `json:"currentAttempt,omitempty"`
 	CurrentCamera       int                 `json:"currentCamera,omitempty"`
@@ -102,6 +104,7 @@ type ReplayFileEntry struct {
 type ReplayLift struct {
 	Timestamp   string            `json:"timestamp"`
 	Athlete     string            `json:"athlete"`
+	DisplayName string            `json:"displayName"`
 	LiftType    string            `json:"liftType"`
 	Attempt     int               `json:"attempt"`
 	ReplayCount int               `json:"replayCount"`
@@ -475,6 +478,7 @@ func listFilesHandler(w http.ResponseWriter, r *http.Request) {
 	// Regex to extract date, hour, name, lift type, attempt, and camera
 	re := regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})_(\d{2}h\d{2}m\d{2}s)_(.+)_(CLEANJERK|SNATCH)_attempt(\d+)_Camera(\d+)\.mp4$`)
 
+	names := loadDisplayNames(selectedSession)
 	videos := make([]VideoInfo, 0)
 	for _, file := range validFiles {
 		if !file.IsDir() {
@@ -485,7 +489,7 @@ func listFilesHandler(w http.ResponseWriter, r *http.Request) {
 			if len(matches) == 7 {
 				date := matches[1]
 				hourMinuteSeconds := strings.NewReplacer("h", ":", "m", ":", "s", "").Replace(matches[2])
-				name := strings.ReplaceAll(matches[3], "_", " ")
+				name := names.displayName(strings.ReplaceAll(matches[3], "_", " "))
 				lift := matches[4]
 				attempt := matches[5]
 				camera := matches[6]
@@ -749,6 +753,7 @@ func buildGroupedReplayLifts(session string) ([]ReplayLift, error) {
 		return nil, err
 	}
 
+	names := loadDisplayNames(session)
 	grouped := make(map[string]*ReplayLift)
 	order := make([]string, 0, len(replayFiles))
 
@@ -763,11 +768,12 @@ func buildGroupedReplayLifts(session string) ([]ReplayLift, error) {
 		lift := grouped[groupKey]
 		if lift == nil {
 			lift = &ReplayLift{
-				Timestamp: replayFile.Timestamp,
-				Athlete:   replayFile.Athlete,
-				LiftType:  replayFile.LiftType,
-				Attempt:   replayFile.AttemptNumber,
-				Replays:   make([]ReplayFileEntry, 0, 4),
+				Timestamp:   replayFile.Timestamp,
+				Athlete:     replayFile.Athlete,
+				DisplayName: names.displayName(replayFile.Athlete),
+				LiftType:    replayFile.LiftType,
+				Attempt:     replayFile.AttemptNumber,
+				Replays:     make([]ReplayFileEntry, 0, 4),
 			}
 			grouped[groupKey] = lift
 			order = append(order, groupKey)
@@ -808,8 +814,8 @@ func sortReplayLifts(lifts []ReplayLift, sortMode string) string {
 		right := lifts[j]
 
 		if effectiveSort == "athlete" {
-			leftAthlete := normalizeReplayAthleteSortKey(left.Athlete)
-			rightAthlete := normalizeReplayAthleteSortKey(right.Athlete)
+			leftAthlete := normalizeReplayAthleteSortKey(left.DisplayName)
+			rightAthlete := normalizeReplayAthleteSortKey(right.DisplayName)
 			if leftAthlete != rightAthlete {
 				return leftAthlete < rightAthlete
 			}
@@ -820,8 +826,8 @@ func sortReplayLifts(lifts []ReplayLift, sortMode string) string {
 			if left.Timestamp != right.Timestamp {
 				return left.Timestamp > right.Timestamp
 			}
-			leftAthlete := normalizeReplayAthleteSortKey(left.Athlete)
-			rightAthlete := normalizeReplayAthleteSortKey(right.Athlete)
+			leftAthlete := normalizeReplayAthleteSortKey(left.DisplayName)
+			rightAthlete := normalizeReplayAthleteSortKey(right.DisplayName)
 			if leftAthlete != rightAthlete {
 				return leftAthlete < rightAthlete
 			}
@@ -1038,6 +1044,7 @@ func handleReplayState(w http.ResponseWriter, _ *http.Request) {
 		ActiveSession:       state.CurrentSession,
 		ResolvedSession:     session,
 		CurrentAthlete:      state.CurrentAthlete,
+		CurrentDisplayName:  state.CurrentDisplayName,
 		CurrentLiftType:     state.CurrentLiftType,
 		CurrentAttempt:      state.CurrentAttempt,
 		CurrentCamera:       state.CurrentCameraNumber,
