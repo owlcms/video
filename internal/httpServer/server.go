@@ -20,6 +20,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/owlcms/video/internal/config"
 	"github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/state"
 )
@@ -173,7 +174,7 @@ var replayFilenamePattern = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})_(\d{2}h\d{2
 func init() {
 	// Load templates from embedded filesystem
 	var err error
-	templates, err = template.ParseFS(templateFiles, "templates/*.html")
+	templates, err = template.New("").Funcs(template.FuncMap{"T": i18n.T}).ParseFS(templateFiles, "templates/*.html")
 	if err != nil {
 		panic(err)
 	}
@@ -493,8 +494,7 @@ func listFilesHandler(w http.ResponseWriter, r *http.Request) {
 				lift := matches[4]
 				attempt := matches[5]
 				camera := matches[6]
-				displayName := fmt.Sprintf("%s %s - %s - %s - attempt %s - Camera %s",
-					date, hourMinuteSeconds, name, lift, attempt, camera)
+				displayName := i18n.T("Web.VideoName", date+" "+hourMinuteSeconds, name, LiftName(lift), attempt, camera)
 				// Use forward slashes for URL path
 				urlPath := strings.Join([]string{selectedSession, fileName}, "/")
 				videos = append(videos, VideoInfo{
@@ -595,6 +595,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			statusCode = Ready
 			msg.Code = statusCode
 			msg.Text = statusMsg
+			msg.Label = i18n.T("Status.VideosReady")
 			lastStatusMessage = msg
 			if err := conn.WriteJSON(msg); err != nil {
 				logging.ErrorLogger.Printf("Failed to send initial status: %v", err)

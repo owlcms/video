@@ -158,7 +158,7 @@ func TestFormatUnicastReachabilityWarning(t *testing.T) {
 	}
 
 	got := formatUnicastReachabilityWarning(issues, 9001)
-	want := "Disabled 2 unreachable unicast destinations: 192.0.2.44:9001 (network unreachable); (blank):9001 (empty destination address)"
+	want := "Unreachable unicast destinations disabled: 192.0.2.44:9001 (network unreachable); (blank):9001 (empty destination address)"
 	if got != want {
 		t.Fatalf("formatUnicastReachabilityWarning() = %q, want %q", got, want)
 	}
@@ -604,11 +604,11 @@ func TestSimplifyDetectionProgressUsesSourceNameInActivity(t *testing.T) {
 	if !ok {
 		t.Fatal("simplifyDetectionProgress() ok = false, want true")
 	}
-	expectedStage := renderDetectionProgressText(detectionProgressTemplates[recording.ProgLocalSource].Stage, payload)
+	expectedStage := "Scanning sources"
 	if update.stage != expectedStage {
 		t.Fatalf("stage = %q, want %q", update.stage, expectedStage)
 	}
-	expectedDetail := renderDetectionProgressText(detectionProgressTemplates[recording.ProgLocalSource].Detail, payload)
+	expectedDetail := "Checking source: Laptop Camera"
 	if update.detail != expectedDetail {
 		t.Fatalf("detail = %q, want %q", update.detail, expectedDetail)
 	}
@@ -620,11 +620,11 @@ func TestSimplifyDetectionProgressShowsStreamGrabActivity(t *testing.T) {
 	if !ok {
 		t.Fatal("simplifyDetectionProgress() ok = false, want true")
 	}
-	expectedStage := renderDetectionProgressText(detectionProgressTemplates[recording.ProgStreamTest].Stage, payload)
+	expectedStage := "Verifying stream settings"
 	if update.stage != expectedStage {
 		t.Fatalf("stage = %q, want %q", update.stage, expectedStage)
 	}
-	expectedDetail := renderDetectionProgressText(detectionProgressTemplates[recording.ProgStreamTest].Detail, payload)
+	expectedDetail := "Testing stream: CamON"
 	if update.detail != expectedDetail {
 		t.Fatalf("detail = %q, want %q", update.detail, expectedDetail)
 	}
@@ -639,7 +639,7 @@ func TestSimplifyDetectionProgressMarksSourceFailureAsError(t *testing.T) {
 	if !update.hasError {
 		t.Fatal("hasError = false, want true")
 	}
-	expectedStatus := renderDetectionProgressText(detectionProgressTemplates[recording.ProgValidateFailed].StatusMessage, payload)
+	expectedStatus := "X CamON: timed out after 3s"
 	if update.statusMessage != expectedStatus {
 		t.Fatalf("statusMessage = %q, want %q", update.statusMessage, expectedStatus)
 	}
@@ -685,11 +685,11 @@ func TestSimplifyDetectionProgressReportsUnconfiguredEncoder(t *testing.T) {
 	if !ok {
 		t.Fatal("simplifyDetectionProgress() ok = false, want true")
 	}
-	expectedDetail := renderDetectionProgressText(detectionProgressTemplates[recording.ProgEncoderUnconfigured].Detail, payload)
+	expectedDetail := "no ffmpeg.toml encoder settings: h264_amf"
 	if update.detail != expectedDetail {
 		t.Fatalf("detail = %q, want unconfigured encoder detail", update.detail)
 	}
-	expectedStatus := renderDetectionProgressText(detectionProgressTemplates[recording.ProgEncoderUnconfigured].StatusMessage, payload)
+	expectedStatus := "- h264_amf: no ffmpeg.toml encoder settings"
 	if update.statusMessage != expectedStatus {
 		t.Fatalf("statusMessage = %q, want unconfigured encoder status", update.statusMessage)
 	}

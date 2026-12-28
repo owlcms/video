@@ -3,6 +3,7 @@ package httpServer
 import (
 	"strings"
 
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/state"
 )
@@ -16,9 +17,13 @@ const (
 	Error
 )
 
+// StatusMessage is sent to the web pages, and to the Tracker. Text is always in
+// English, because its readers compare it; Label is the same text in the
+// language of the program, to be displayed.
 type StatusMessage struct {
 	Code          StatusCode `json:"code"`
 	Text          string     `json:"text"`
+	Label         string     `json:"label"`
 	Session       string     `json:"session"`
 	AthleteName   string     `json:"athleteName,omitempty"` // as in the file names
 	DisplayName   string     `json:"displayName,omitempty"` // as shown on the screens
@@ -37,6 +42,7 @@ type StatusAttemptDetails struct {
 	DisplayName   string
 	LiftType      string
 	AttemptNumber int
+	Label         string // see StatusMessage; the English text is used when it is empty
 }
 
 var (
@@ -74,9 +80,15 @@ func buildStatusMessageWithDetails(code StatusCode, text string, details StatusA
 		attemptNumber = state.CurrentAttempt
 	}
 
+	label := details.Label
+	if label == "" {
+		label = text
+	}
+
 	return StatusMessage{
 		Code:          code,
 		Text:          text,
+		Label:         label,
 		Session:       session,
 		AthleteName:   athleteName,
 		DisplayName:   displayName,
@@ -120,4 +132,17 @@ func SendStatusWithDetails(code StatusCode, text string, details StatusAttemptDe
 
 	// Also send to Fyne UI
 	StatusChan <- msg
+}
+
+// LiftName gives the name of a lift type of the file names, SNATCH or
+// CLEANJERK, in the language of the program.
+func LiftName(liftType string) string {
+	switch liftType {
+	case "SNATCH":
+		return i18n.T("Lift.Snatch")
+	case "CLEANJERK":
+		return i18n.T("Lift.CleanJerk")
+	default:
+		return liftType
+	}
 }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html><head><title>Replays</title><link rel="stylesheet" href="/static/css/styles.css"></head>
+<html><head><title>{{T "Main.Replays"}}</title><link rel="stylesheet" href="/static/css/styles.css"></head>
 <body>
-<h1>Replays{{if .Platform}} - Platform {{.Platform}}{{end}}</h1>
+<h1>{{if .Platform}}{{T "Web.TitlePlatform" .Platform}}{{else}}{{T "Main.Replays"}}{{end}}</h1>
 <form method="post" action="/auth/token">
   <input type="hidden" name="username" value="replays-{{.Platform}}" autocomplete="username">
   <label for="token">{{.TokenLabel}}</label>

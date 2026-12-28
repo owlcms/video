@@ -15,6 +15,7 @@ import (
 
 	"github.com/owlcms/video/internal/config"
 	"github.com/owlcms/video/internal/httpServer"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/state"
 )
@@ -233,6 +234,7 @@ func StartRecording(fullName, displayName, liftTypeKey string, attemptNumber int
 	currentFileNames = fileNames
 	state.LastTimerStopTime = 0
 
+	currentAttempt.Label = i18n.T("Status.Recording", currentAttempt.DisplayName, httpServer.LiftName(currentAttempt.LiftType), currentAttempt.AttemptNumber)
 	httpServer.SendStatusWithDetails(httpServer.Recording, fmt.Sprintf("Recording: %s - %s attempt %d",
 		currentAttempt.DisplayName,
 		currentAttempt.LiftType,
@@ -306,7 +308,8 @@ func trimVideo(wg *sync.WaitGroup, i int, currentFileName string, keepFromEndMs 
 			}
 			if j == 4 {
 				logging.ErrorLogger.Printf("Failed to open input video for Camera %d after 5 attempts: %v", cameraNumber, err)
-				httpServer.SendStatus(httpServer.Ready, fmt.Sprintf("Error: Failed to trim video for Camera %d after 5 attempts", cameraNumber))
+				httpServer.SendStatusWithDetails(httpServer.Ready, fmt.Sprintf("Error: Failed to trim video for Camera %d after 5 attempts", cameraNumber),
+					httpServer.StatusAttemptDetails{Label: i18n.T("Status.TrimFailed", cameraNumber)})
 				return
 			}
 		}
@@ -392,6 +395,7 @@ func StopRecordingAndTrim(decisionTime int64) error {
 
 	// Update status to "Trimming videos for XXX attempt YYY"
 	statusMessage := fmt.Sprintf("Trimming videos for %s -- %s attempt %d", attemptDetails.DisplayName, attemptDetails.LiftType, attemptDetails.AttemptNumber)
+	attemptDetails.Label = i18n.T("Status.Trimming", attemptDetails.DisplayName, httpServer.LiftName(attemptDetails.LiftType), attemptDetails.AttemptNumber)
 	httpServer.SendStatusWithDetails(httpServer.Trimming, statusMessage, attemptDetails)
 
 	var wg sync.WaitGroup
@@ -403,6 +407,7 @@ func StopRecordingAndTrim(decisionTime int64) error {
 	wg.Wait()
 
 	// Send single "Videos ready" message after all cameras are done
+	attemptDetails.Label = i18n.T("Status.VideosReady")
 	httpServer.SendStatusWithDetails(httpServer.Ready, "Videos ready", attemptDetails)
 
 	logging.InfoLogger.Printf("Stopped recording and saved videos: %v", finalFileNames)

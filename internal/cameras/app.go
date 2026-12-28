@@ -34,6 +34,7 @@ import (
 	"github.com/owlcms/video/internal/config"
 	camerascfg "github.com/owlcms/video/internal/config/cameras"
 	ffmpegcfg "github.com/owlcms/video/internal/config/ffmpeg"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/jobutil"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/recording"
@@ -103,7 +104,6 @@ type detectionProgressUpdate struct {
 	detail         string
 	statusKey      string
 	statusMessage  string
-	replaceStatus  bool
 	hasError       bool
 	statusHasError bool
 }
@@ -114,13 +114,13 @@ type progressStatusEntry struct {
 }
 
 func newDetectionProgressDialog(window fyne.Window, title string) (dialog.Dialog, func(string), func() bool) {
-	stageLabel := widget.NewLabel(detectionProgressUIStrings.InitialStage)
+	stageLabel := widget.NewLabel(i18n.T("Progress.PreparingScan"))
 	stageLabel.Wrapping = fyne.TextWrapWord
 	detailLabel := widget.NewLabel("")
 	detailLabel.Wrapping = fyne.TextWrapWord
 	statusList := widget.NewLabel("")
 	statusList.Wrapping = fyne.TextWrapWord
-	failureHeader := widget.NewLabel(detectionProgressUIStrings.FailureStatusLabel)
+	failureHeader := widget.NewLabel(i18n.T("Progress.Failures"))
 	failureHeader.Hide()
 	failureList := widget.NewLabel("")
 	failureList.Wrapping = fyne.TextWrapWord
@@ -128,7 +128,7 @@ func newDetectionProgressDialog(window fyne.Window, title string) (dialog.Dialog
 	historyScroll := container.NewVScroll(statusList)
 	historyScroll.SetMinSize(fyne.NewSize(520, 280))
 	var progressDialog dialog.Dialog
-	closeButton := widget.NewButton(detectionProgressUIStrings.CloseButtonLabel, func() {
+	closeButton := widget.NewButton(i18n.T("Common.Close"), func() {
 		if progressDialog != nil {
 			progressDialog.Hide()
 		}
@@ -195,7 +195,7 @@ func newDetectionProgressDialog(window fyne.Window, title string) (dialog.Dialog
 		if update.stage != "" {
 			lastStage = update.stage
 		}
-		if update.detail != "" || update.replaceStatus {
+		if update.detail != "" {
 			lastDetail = update.detail
 		}
 		stageValue := lastStage
@@ -233,10 +233,10 @@ func newDetectionProgressDialog(window fyne.Window, title string) (dialog.Dialog
 	}
 
 	body := container.NewVBox(
-		newProgressDetailRow(detectionProgressUIStrings.CurrentStageLabel, stageLabel),
-		newProgressDetailRow(detectionProgressUIStrings.CurrentActivityLabel, detailLabel),
+		newProgressDetailRow(i18n.T("Progress.CurrentStage"), stageLabel),
+		newProgressDetailRow(i18n.T("Progress.CurrentActivity"), detailLabel),
 		widget.NewSeparator(),
-		widget.NewLabel(detectionProgressUIStrings.SourceStatusLabel),
+		widget.NewLabel(i18n.T("Progress.SourceStatus")),
 		historyScroll,
 		failureHeader,
 		failureList,
@@ -460,7 +460,7 @@ func startAllStreams(sources []sourceSpec, encoder *recording.HwEncoder, callbac
 		warning, err := prepareReachableUnicastDestinations(probePort)
 		if err != nil {
 			fmt.Printf("  ERROR: Failed to prepare unicast destinations: %v\n", err)
-			callbacks.report(recording.ProgressMsg(recording.ProgStreamFailed, recording.ProgressDetailPayload("Unicast", err.Error())))
+			callbacks.report(recording.ProgressMsg(recording.ProgStreamFailed, recording.ProgressDetailPayload("Unicast", i18n.Message(err))))
 			return streams, ""
 		}
 		if warning != "" {
@@ -511,7 +511,7 @@ func startAllStreams(sources []sourceSpec, encoder *recording.HwEncoder, callbac
 		if err != nil {
 			fmt.Printf("  ERROR: Failed to start stream: %v\n", err)
 			stream.setStopped(fmt.Sprintf("failed: %v", err))
-			callbacks.report(recording.ProgressMsg(recording.ProgStreamFailed, recording.ProgressDetailPayload(cam.Name, err.Error())))
+			callbacks.report(recording.ProgressMsg(recording.ProgStreamFailed, recording.ProgressDetailPayload(cam.Name, i18n.Message(err))))
 		} else {
 			stream.cmd = cmd
 			stream.setRunning()
@@ -570,7 +570,7 @@ func enabledUnicastDestinations(destinations []camerascfg.UnicastDestination) []
 func probeUnicastDestinationReachable(address string, port int) error {
 	trimmedAddress := strings.TrimSpace(address)
 	if trimmedAddress == "" {
-		return fmt.Errorf("empty destination address")
+		return i18n.Error("Unicast.EmptyAddress")
 	}
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("invalid destination port %d", port)
@@ -628,7 +628,7 @@ func disableUnreachableUnicastDestinations(cfg *camerascfg.Config, port int, che
 		trimmedAddress := strings.TrimSpace(destination.Address)
 		if trimmedAddress == "" {
 			destination.Enabled = false
-			issues = append(issues, unicastReachabilityIssue{Address: "(blank)", Err: fmt.Errorf("empty destination address")})
+			issues = append(issues, unicastReachabilityIssue{Address: "-", Err: i18n.Error("Unicast.EmptyAddress")})
 			changed = true
 			continue
 		}
@@ -647,16 +647,15 @@ func formatUnicastReachabilityWarning(issues []unicastReachabilityIssue, port in
 	if len(issues) == 0 {
 		return ""
 	}
+	return i18n.T("Unicast.Disabled", describeUnicastIssues(issues, port))
+}
 
+func describeUnicastIssues(issues []unicastReachabilityIssue, port int) string {
 	parts := make([]string, 0, len(issues))
 	for _, issue := range issues {
-		parts = append(parts, fmt.Sprintf("%s:%d (%v)", issue.Address, port, issue.Err))
+		parts = append(parts, fmt.Sprintf("%s:%d (%s)", issue.Address, port, i18n.Message(issue.Err)))
 	}
-
-	if len(parts) == 1 {
-		return fmt.Sprintf("Disabled unreachable unicast destination %s", parts[0])
-	}
-	return fmt.Sprintf("Disabled %d unreachable unicast destinations: %s", len(parts), strings.Join(parts, "; "))
+	return strings.Join(parts, "; ")
 }
 
 func prepareReachableUnicastDestinations(port int) (string, error) {
@@ -664,7 +663,7 @@ func prepareReachableUnicastDestinations(port int) (string, error) {
 		return "", nil
 	}
 	if port < 1 || port > 65535 {
-		return "", fmt.Errorf("invalid unicast destination port %d", port)
+		return "", i18n.Error("Cameras.InvalidPort", port)
 	}
 
 	reachable, issues, changed := disableUnreachableUnicastDestinations(camerasConfig, port, nil)
@@ -682,10 +681,10 @@ func prepareReachableUnicastDestinations(port int) (string, error) {
 	}
 
 	if len(reachable) == 0 {
-		if warning != "" {
-			return "", fmt.Errorf("%s; no reachable unicast destinations remain enabled", warning)
+		if len(issues) > 0 {
+			return "", i18n.Error("Unicast.AllDisabled", describeUnicastIssues(issues, port))
 		}
-		return "", fmt.Errorf("no reachable unicast destinations remain enabled")
+		return "", i18n.Error("Unicast.NoneEnabled")
 	}
 	return warning, nil
 }
@@ -1020,7 +1019,7 @@ func buildStreamCommandSpecWithBridge(stream *cameraStream, mode streamOutputMod
 	case streamOutputLive:
 		if unicastMode {
 			if strings.TrimSpace(udpDest) == "" {
-				return streamCommandSpec{}, fmt.Errorf("no enabled unicast destinations")
+				return streamCommandSpec{}, i18n.Error("Unicast.NoneEnabled")
 			}
 			// output is what ffmpeg is given; udpDest stays the destinations
 			// shown to the user and does not mention the private bridge leg.
@@ -1295,7 +1294,7 @@ func runStartupProbe(stream *cameraStream, callbacks *streamStartupCallbacks) er
 	}
 	logging.ErrorLogger.Printf("Startup encoder diagnostics for %s [%s]:\n    %s", stream.camera.Name, stream.shortID, formatProbeDiagnostics(debugOutput))
 
-	return fmt.Errorf("stream validation failed: %s", reason)
+	return i18n.Error("Cameras.ValidationFailed", reason)
 }
 
 // avfoundationOpenSettle is a short delay before opening an AVFoundation
@@ -2033,12 +2032,40 @@ func monitoringSourceNeedsRestart(spec sourceSpec, stream *cameraStream, now tim
 	return shouldRestart
 }
 
+// streamStatusText gives the text to show for the status of a stream. The status
+// itself is in English, and the code compares it.
+func streamStatusText(status string) string {
+	switch status {
+	case "running":
+		return i18n.T("Stream.Running")
+	case "starting":
+		return i18n.T("Stream.Starting")
+	case "stopped":
+		return i18n.T("Stream.Stopped")
+	case "not connected":
+		return i18n.T("Stream.NotConnected")
+	}
+	var attempt int
+	if _, err := fmt.Sscanf(status, startingAttemptFormat, &attempt); err == nil {
+		return i18n.T("Stream.StartingAttempt", attempt)
+	}
+	if reason, ok := strings.CutPrefix(status, "stopped: "); ok {
+		return i18n.T("Stream.StoppedReason", reason)
+	}
+	if reason, ok := strings.CutPrefix(status, "failed: "); ok {
+		return i18n.T("Stream.Failed", reason)
+	}
+	return status
+}
+
+const startingAttemptFormat = "starting (attempt %d)"
+
 func rtspStartingAttemptLabel(recovery *rtspRecoveryState) string {
 	attempt := 1
 	if recovery != nil && recovery.attempts > 0 {
 		attempt += recovery.attempts
 	}
-	return fmt.Sprintf("starting (attempt %d)", attempt)
+	return fmt.Sprintf(startingAttemptFormat, attempt)
 }
 
 func monitoringSourceStatus(spec sourceSpec, stream *cameraStream, recovery *rtspRecoveryState) string {
@@ -2165,20 +2192,19 @@ func previewArgsForSize(size string) []string {
 
 func encoderSummaryText(encoder *recording.HwEncoder, fc *ffmpegcfg.Config) string {
 	if encoder != nil {
-		summary := fmt.Sprintf("Encoder: %s", encoder.Name)
+		name := encoder.Name
 		if desc := strings.TrimSpace(encoder.Description); desc != "" {
-			summary += fmt.Sprintf(" (%s)", desc)
+			name += fmt.Sprintf(" (%s)", desc)
 		}
-		return summary
+		return i18n.T("Cameras.CurrentEncoder", name)
 	}
-	if fc == nil {
-		return "Encoder: software"
+	name := i18n.T("Cameras.SoftwareEncoder")
+	if fc != nil {
+		if params := strings.TrimSpace(fc.Software.OutputParameters); params != "" {
+			name += fmt.Sprintf(" (%s)", params)
+		}
 	}
-	params := strings.TrimSpace(fc.Software.OutputParameters)
-	if params == "" {
-		return "Encoder: software"
-	}
-	return fmt.Sprintf("Encoder: software (%s)", params)
+	return i18n.T("Cameras.CurrentEncoder", name)
 }
 
 func resolveFFplayPath() string {
@@ -2550,8 +2576,22 @@ func monitoringCameraName(name string) string {
 // BuildUI constructs the Cameras module interface inside the host window.
 func BuildUI(window fyne.Window) *UI {
 	startupComplete := make(chan struct{})
-	headers := []string{"Name", "Short ID", "Port", "Format", "Encoder", "Resolution", "Expected FPS", "Measured FPS", "Start", "Stop", "Status", "Preview", "Record"}
-	cameraStatusLabel := widget.NewLabel(detectionProgressUIStrings.DetectingSourcesStatus)
+	headers := []string{
+		i18n.T("Common.Name"),
+		i18n.T("Cameras.ShortID"),
+		i18n.T("Common.Port"),
+		i18n.T("Cameras.Format"),
+		i18n.T("Cameras.Encoder"),
+		i18n.T("Cameras.Resolution"),
+		i18n.T("Cameras.ExpectedFPS"),
+		i18n.T("Cameras.MeasuredFPS"),
+		i18n.T("Common.Start"),
+		i18n.T("Common.Stop"),
+		i18n.T("Cameras.Status"),
+		i18n.T("Cameras.Preview"),
+		i18n.T("Cameras.Record"),
+	}
+	cameraStatusLabel := widget.NewLabel(i18n.T("Progress.Detecting"))
 	cameraStatusLabel.TextStyle = fyne.TextStyle{Bold: true}
 	actionStatus := widget.NewLabel("")
 	// bridgeNote shows the outcome of the browser serving controls next to them
@@ -2575,7 +2615,7 @@ func BuildUI(window fyne.Window) *UI {
 		clipLinkTimer = time.AfterFunc(d, func() {
 			fyne.Do(func() {
 				clipLink.Hide()
-				actionStatus.SetText("Preview/Record: ready")
+				actionStatus.SetText(i18n.T("Cameras.ReadyToRecord"))
 			})
 		})
 	}
@@ -2596,12 +2636,14 @@ func BuildUI(window fyne.Window) *UI {
 	var syncBroadcastUIFromConfig func(bool)
 	var setBroadcastRestartDirty func()
 	var renderUnicastRows func()
+	enabledWidth := widthFor(70, widget.NewLabel(i18n.T("Common.Enabled")))
+	buttonsWidth := widthFor(80, widget.NewButton(i18n.T("Common.Remove"), nil), widget.NewButton(i18n.T("Common.Add"), nil))
 	renderUnicastRows = func() {
 		unicastContainer.Objects = nil
 		unicastContainer.Add(container.NewHBox(
-			container.NewGridWrap(fyne.NewSize(70, widget.NewLabel("Enabled").MinSize().Height), widget.NewLabel("Enabled")),
-			container.NewGridWrap(fyne.NewSize(320, widget.NewLabel("Destination").MinSize().Height), widget.NewLabel("Destination")),
-			container.NewGridWrap(fyne.NewSize(80, widget.NewLabel("").MinSize().Height), widget.NewLabel("")),
+			fixedWidth(enabledWidth, widget.NewLabel(i18n.T("Common.Enabled"))),
+			fixedWidth(320, widget.NewLabel(i18n.T("Cameras.Destination"))),
+			fixedWidth(buttonsWidth, widget.NewLabel("")),
 		))
 		for i := range unicastDestinations {
 			idx := i
@@ -2619,21 +2661,21 @@ func BuildUI(window fyne.Window) *UI {
 			}
 			entry.onFocusLost = nil
 			entry.OnSubmitted = nil
-			removeBtn := widget.NewButton("Remove", func() {
+			removeBtn := widget.NewButton(i18n.T("Common.Remove"), func() {
 				unicastDestinations = append(unicastDestinations[:idx], unicastDestinations[idx+1:]...)
 				renderUnicastRows()
 				setBroadcastRestartDirty()
 			})
 			unicastContainer.Add(container.NewHBox(
 				check,
-				container.NewGridWrap(fyne.NewSize(320, entry.MinSize().Height), entry),
-				container.NewGridWrap(fyne.NewSize(80, removeBtn.MinSize().Height), removeBtn),
+				fixedWidth(320, entry),
+				fixedWidth(buttonsWidth, removeBtn),
 			))
 		}
 		// Blank add row at the bottom
 		addEntry := widget.NewEntry()
-		addEntry.SetPlaceHolder("Enter destination IP or host...")
-		addBtn := widget.NewButton("Add", func() {
+		addEntry.SetPlaceHolder(i18n.T("Cameras.EnterDestination"))
+		addBtn := widget.NewButton(i18n.T("Common.Add"), func() {
 			val := strings.TrimSpace(addEntry.Text)
 			if val == "" {
 				return
@@ -2646,13 +2688,13 @@ func BuildUI(window fyne.Window) *UI {
 		checkSpacer.Disable()
 		unicastContainer.Add(container.NewHBox(
 			checkSpacer,
-			container.NewGridWrap(fyne.NewSize(320, addEntry.MinSize().Height), addEntry),
-			container.NewGridWrap(fyne.NewSize(80, addBtn.MinSize().Height), addBtn),
+			fixedWidth(320, addEntry),
+			fixedWidth(buttonsWidth, addBtn),
 		))
 		unicastContainer.Refresh()
 	}
 	renderUnicastRows()
-	localOnlyCheck := widget.NewCheck("Local only", nil)
+	localOnlyCheck := widget.NewCheck(i18n.T("Cameras.LocalOnly"), nil)
 	localOnlyCheck.SetChecked(camerasConfig.Multicast.LocalOnly)
 
 	var streams []*cameraStream
@@ -2677,23 +2719,23 @@ func BuildUI(window fyne.Window) *UI {
 	updateCameraStatusLabel := func(fallback string) {
 		status := strings.TrimSpace(fallback)
 		if len(currentInventory.Errors) > 0 {
-			status = strings.Join(currentInventory.Errors, " | ")
+			status = strings.Join(currentInventory.errorTexts(), " | ")
 		}
 		if running := currentStreamingCount(); running > 0 {
-			status = fmt.Sprintf("%d source(s) streaming.", running)
+			status = i18n.T("Cameras.StreamingCount", running)
 		}
 		if status == "" {
 			status = currentInventory.Status
 		}
 		cameraStatusLabel.SetText(status)
 	}
-	restartBtn := widget.NewButton("Restart Streams", nil)
+	restartBtn := widget.NewButton(i18n.T("Cameras.RestartStreams"), nil)
 	restartBtn.Importance = widget.HighImportance
-	stopAllBtn := widget.NewButton("Stop All Streams", nil)
+	stopAllBtn := widget.NewButton(i18n.T("Cameras.StopAllStreams"), nil)
 	stopAllBtn.Importance = widget.HighImportance
-	broadcastRestartBtn := widget.NewButton("Restart", nil)
+	broadcastRestartBtn := widget.NewButton(i18n.T("Common.Restart"), nil)
 	broadcastRestartBtn.Importance = widget.MediumImportance
-	rescanBtn := widget.NewButton(detectionProgressUIStrings.RescanButtonLabel, nil)
+	rescanBtn := widget.NewButton(i18n.T("Cameras.RescanSources"), nil)
 	currentBroadcastUISignature := func() string {
 		if strings.TrimSpace(modeSelect.Selected) == "Unicast" {
 			return broadcastConfigSignature(true, camerascfg.MulticastConfig{}, unicastDestinations)
@@ -2783,38 +2825,39 @@ func BuildUI(window fyne.Window) *UI {
 		rtspRows = append(rtspRows, newBlankRTSPSourceRow())
 	}
 
+	usbWidths, rtspWidths := usbColumnWidths(), rtspColumnWidths()
 	renderUSBRows := func() {
 		if sortUSBRows != nil {
 			sortUSBRows()
 		}
 		if len(usbRows) == 0 {
-			usbRowsContainer.Objects = []fyne.CanvasObject{widget.NewLabel("No Sources Detected")}
+			usbRowsContainer.Objects = []fyne.CanvasObject{widget.NewLabel(i18n.T("Cameras.NoSourcesDetected"))}
 			usbRowsContainer.Refresh()
 			relayoutConfiguration()
 			return
 		}
 		objects := []fyne.CanvasObject{
 			container.NewHBox(
-				fixedWidth(usbEnabledWidth, widget.NewLabel("Enabled")),
-				fixedWidth(usbShortIDWidth, widget.NewLabel("Short ID")),
-				fixedWidth(usbCopyURLWidth, widget.NewLabel("URL")),
-				fixedWidth(usbNameWidth, widget.NewLabel("Name")),
-				fixedWidth(usbIdentityWidth, widget.NewLabel("Stable Identity")),
-				fixedWidth(usbPortWidth, widget.NewLabel("Port")),
-				fixedWidth(usbFormatWidth, widget.NewLabel("Format")),
-				fixedWidth(usbRestartWidth, widget.NewLabel("")),
-				fixedWidth(usbProbeWidth, widget.NewLabel("")),
-				fixedWidth(usbRemoveWidth, widget.NewLabel("")),
+				fixedWidth(usbWidths.enabled, widget.NewLabel(i18n.T("Common.Enabled"))),
+				fixedWidth(usbWidths.shortID, widget.NewLabel(i18n.T("Cameras.ShortID"))),
+				fixedWidth(usbWidths.copyURL, widget.NewLabel("URL")),
+				fixedWidth(usbWidths.name, widget.NewLabel(i18n.T("Common.Name"))),
+				fixedWidth(usbWidths.identity, widget.NewLabel(i18n.T("Cameras.Identity"))),
+				fixedWidth(usbWidths.port, widget.NewLabel(i18n.T("Common.Port"))),
+				fixedWidth(usbWidths.format, widget.NewLabel(i18n.T("Cameras.Format"))),
+				fixedWidth(usbWidths.restart, widget.NewLabel("")),
+				fixedWidth(usbWidths.probe, widget.NewLabel("")),
+				fixedWidth(usbWidths.remove, widget.NewLabel("")),
 			),
 		}
 		for i, row := range usbRows {
 			index := i
-			objects = append(objects, row.object(func() {
+			objects = append(objects, row.object(usbWidths, func() {
 				// Probe: re-detect the camera on demand
-				actionStatus.SetText("Probing USB camera...")
+				actionStatus.SetText(i18n.T("Cameras.Probing", usbRows[index].displayName()))
 				probeUSBSource(usbRows[index].matchKey, func(cam *recording.DetectedCamera) {
 					if cam == nil {
-						dialog.ShowInformation("USB Probe", "Camera not found or not connected.", window)
+						dialog.ShowInformation(i18n.T("Cameras.ProbeTitle"), i18n.T("Cameras.NotConnected"), window)
 						actionStatus.SetText("")
 						return
 					}
@@ -2835,25 +2878,25 @@ func BuildUI(window fyne.Window) *UI {
 					usbRows[index].detected = true
 					usbRows[index].enabledCheck.Enable()
 					if err := saveUSBRow(usbRows[index]); err != nil {
-						dialog.ShowError(err, window)
-						actionStatus.SetText(fmt.Sprintf("Save failed: %v", err))
+						dialog.ShowError(i18n.Localized(err), window)
+						actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 						return
 					}
 					msg := fmt.Sprintf("%s  %s  %d fps", cam.PixFmt, cam.Size, cam.Fps)
-					dialog.ShowInformation("USB Camera Detected", msg, window)
+					dialog.ShowInformation(i18n.T("Cameras.ProbeTitle"), msg, window)
 					actionStatus.SetText(msg)
 				})
 			}, func() bool {
 				if err := saveUSBRow(usbRows[index]); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Save failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 					return false
 				}
 				return true
 			}, func() {
 				if err := removeUSBRow(usbRows[index]); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Remove failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.RemoveFailed", err))
 				}
 			}, func() {
 				row := usbRows[index]
@@ -2869,50 +2912,51 @@ func BuildUI(window fyne.Window) *UI {
 					name = row.identity
 				}
 				if wasRunning && !row.enabledCheck.Checked {
-					dialog.ShowConfirm("Stop Stream?",
-						fmt.Sprintf("This will stop the camera stream for %s.", name),
+					dialog.ShowConfirm(i18n.T("Cameras.StopStream"),
+						i18n.T("Cameras.StopStreamMessage", name),
 						func(ok bool) {
 							if !ok {
 								return
 							}
 							if err := saveUSBRow(row); err != nil {
-								dialog.ShowError(err, window)
-								actionStatus.SetText(fmt.Sprintf("Apply failed: %v", err))
+								dialog.ShowError(i18n.Localized(err), window)
+								actionStatus.SetText(i18n.T("Cameras.ApplyFailed", err))
 								return
 							}
 							if err := stopSingleSource(row.matchKey, "disabled by user"); err != nil {
-								dialog.ShowError(err, window)
-								actionStatus.SetText(fmt.Sprintf("Stop failed: %v", err))
+								dialog.ShowError(i18n.Localized(err), window)
+								actionStatus.SetText(i18n.T("Cameras.StopFailed", err))
 								return
 							}
-							actionStatus.SetText(fmt.Sprintf("Stopped %s.", name))
+							actionStatus.SetText(i18n.T("Cameras.Stopped", name))
 						}, window)
 					return
 				}
 				if err := saveUSBRow(row); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Apply failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.ApplyFailed", err))
 					return
 				}
 				if !wasRunning {
-					actionStatus.SetText(fmt.Sprintf("Applied %s.", name))
+					actionStatus.SetText(i18n.T("Cameras.Applied", name))
 					return
 				}
 				item, ok := findInventorySource(row.matchKey)
 				if !ok {
-					dialog.ShowError(fmt.Errorf("source %s not found", name), window)
-					actionStatus.SetText(fmt.Sprintf("Apply failed: source %s not found", name))
+					err := i18n.Error("Cameras.SourceNotFound", name)
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.ApplyFailed", err))
 					return
 				}
-				dialog.ShowConfirm("Restart?", fmt.Sprintf("%s is running. Restart?", name), func(restartNow bool) {
+				dialog.ShowConfirm(i18n.T("Common.Restart"), i18n.T("Cameras.RestartQuestion", name), func(restartNow bool) {
 					if !restartNow {
-						actionStatus.SetText(fmt.Sprintf("Applied %s. Restart required.", name))
+						actionStatus.SetText(i18n.T("Cameras.AppliedRestart", name))
 						return
 					}
-					actionStatus.SetText(fmt.Sprintf("Restarting %s...", name))
+					actionStatus.SetText(i18n.T("Cameras.Restarting", name))
 					if err := restartSource(*item); err != nil {
-						dialog.ShowError(err, window)
-						actionStatus.SetText(fmt.Sprintf("Restart failed: %v", err))
+						dialog.ShowError(i18n.Localized(err), window)
+						actionStatus.SetText(i18n.T("Cameras.RestartFailed", err))
 						return
 					}
 					if updated, ok := findInventorySource(row.matchKey); ok {
@@ -2920,7 +2964,7 @@ func BuildUI(window fyne.Window) *UI {
 					}
 					usbRowsContainer.Refresh()
 					if current := strings.TrimSpace(row.nameEntry.Text); current != "" {
-						actionStatus.SetText(fmt.Sprintf("Restarted %s.", current))
+						actionStatus.SetText(i18n.T("Cameras.Restarted", current))
 					}
 				}, window)
 			}, func(shortID string) { copyBridgeURL(window, shortID, bridgeNote.SetText) }))
@@ -2939,21 +2983,21 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		objects := []fyne.CanvasObject{
 			container.NewHBox(
-				fixedWidth(rtspEnabledWidth, widget.NewLabel("Enabled")),
-				fixedWidth(rtspShortIDWidth, widget.NewLabel("Short ID")),
-				fixedWidth(rtspCopyURLWidth, widget.NewLabel("URL")),
-				fixedWidth(rtspNameWidth, widget.NewLabel("Name")),
-				fixedWidth(rtspURLWidth, widget.NewLabel("RTSP URL")),
-				fixedWidth(rtspPortWidth, widget.NewLabel("Port")),
-				fixedWidth(rtspTransportWidth, widget.NewLabel("Transport")),
-				fixedWidth(rtspRestartWidth, widget.NewLabel("")),
-				fixedWidth(rtspProbeWidth, widget.NewLabel("")),
-				fixedWidth(rtspRemoveWidth, widget.NewLabel("")),
+				fixedWidth(rtspWidths.enabled, widget.NewLabel(i18n.T("Common.Enabled"))),
+				fixedWidth(rtspWidths.shortID, widget.NewLabel(i18n.T("Cameras.ShortID"))),
+				fixedWidth(rtspWidths.copyURL, widget.NewLabel("URL")),
+				fixedWidth(rtspWidths.name, widget.NewLabel(i18n.T("Common.Name"))),
+				fixedWidth(rtspWidths.url, widget.NewLabel("RTSP URL")),
+				fixedWidth(rtspWidths.port, widget.NewLabel(i18n.T("Common.Port"))),
+				fixedWidth(rtspWidths.transport, widget.NewLabel(i18n.T("Cameras.Transport"))),
+				fixedWidth(rtspWidths.restart, widget.NewLabel("")),
+				fixedWidth(rtspWidths.probe, widget.NewLabel("")),
+				fixedWidth(rtspWidths.remove, widget.NewLabel("")),
 			),
 		}
 		for i, row := range rtspRows {
 			index := i
-			objects = append(objects, row.object(func() {
+			objects = append(objects, row.object(rtspWidths, func() {
 				// Add handler
 				if !rtspRows[index].hasContent() {
 					return
@@ -2962,14 +3006,14 @@ func BuildUI(window fyne.Window) *UI {
 					rtspRows[index].enabledCheck.SetChecked(true)
 				}
 				if err := saveRTSPRow(rtspRows[index]); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Save failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 				}
 			}, func() bool {
 				// Save handler for this row
 				if err := saveRTSPRow(rtspRows[index]); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Save failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 					return false
 				}
 				return true
@@ -2987,50 +3031,51 @@ func BuildUI(window fyne.Window) *UI {
 					name = summarizeRTSPURL(row.urlEntry.Text)
 				}
 				if wasRunning && !row.enabledCheck.Checked {
-					dialog.ShowConfirm("Stop Stream?",
-						fmt.Sprintf("This will stop the camera stream for %s.", name),
+					dialog.ShowConfirm(i18n.T("Cameras.StopStream"),
+						i18n.T("Cameras.StopStreamMessage", name),
 						func(ok bool) {
 							if !ok {
 								return
 							}
 							if err := saveRTSPRow(row); err != nil {
-								dialog.ShowError(err, window)
-								actionStatus.SetText(fmt.Sprintf("Apply failed: %v", err))
+								dialog.ShowError(i18n.Localized(err), window)
+								actionStatus.SetText(i18n.T("Cameras.ApplyFailed", err))
 								return
 							}
 							if err := stopSingleSource(row.sourceID, "disabled by user"); err != nil {
-								dialog.ShowError(err, window)
-								actionStatus.SetText(fmt.Sprintf("Stop failed: %v", err))
+								dialog.ShowError(i18n.Localized(err), window)
+								actionStatus.SetText(i18n.T("Cameras.StopFailed", err))
 								return
 							}
-							actionStatus.SetText(fmt.Sprintf("Stopped %s.", name))
+							actionStatus.SetText(i18n.T("Cameras.Stopped", name))
 						}, window)
 					return
 				}
 				if err := saveRTSPRow(row); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Apply failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.ApplyFailed", err))
 					return
 				}
 				if !wasRunning {
-					actionStatus.SetText(fmt.Sprintf("Applied %s.", name))
+					actionStatus.SetText(i18n.T("Cameras.Applied", name))
 					return
 				}
 				item, ok := findInventorySource(row.sourceID)
 				if !ok {
-					dialog.ShowError(fmt.Errorf("source %s not found", name), window)
-					actionStatus.SetText(fmt.Sprintf("Apply failed: source %s not found", name))
+					err := i18n.Error("Cameras.SourceNotFound", name)
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.ApplyFailed", err))
 					return
 				}
-				dialog.ShowConfirm("Restart?", fmt.Sprintf("%s is running. Restart?", name), func(restartNow bool) {
+				dialog.ShowConfirm(i18n.T("Common.Restart"), i18n.T("Cameras.RestartQuestion", name), func(restartNow bool) {
 					if !restartNow {
-						actionStatus.SetText(fmt.Sprintf("Applied %s. Restart required.", name))
+						actionStatus.SetText(i18n.T("Cameras.AppliedRestart", name))
 						return
 					}
-					actionStatus.SetText(fmt.Sprintf("Restarting %s...", name))
+					actionStatus.SetText(i18n.T("Cameras.Restarting", name))
 					if err := restartSource(*item); err != nil {
-						dialog.ShowError(err, window)
-						actionStatus.SetText(fmt.Sprintf("Restart failed: %v", err))
+						dialog.ShowError(i18n.Localized(err), window)
+						actionStatus.SetText(i18n.T("Cameras.RestartFailed", err))
 						return
 					}
 					if updated, ok := findInventorySource(row.sourceID); ok {
@@ -3038,7 +3083,7 @@ func BuildUI(window fyne.Window) *UI {
 					}
 					renderRTSPRows()
 					if current := strings.TrimSpace(row.nameEntry.Text); current != "" {
-						actionStatus.SetText(fmt.Sprintf("Restarted %s.", current))
+						actionStatus.SetText(i18n.T("Cameras.Restarted", current))
 					}
 				}, window)
 			}, func() {
@@ -3046,21 +3091,21 @@ func BuildUI(window fyne.Window) *UI {
 				row := rtspRows[index]
 				src, skip, err := row.source()
 				if skip || err != nil || strings.TrimSpace(src.RTSPURL) == "" {
-					actionStatus.SetText("Enter a URL before probing")
+					actionStatus.SetText(i18n.T("Cameras.EnterURL"))
 					return
 				}
-				actionStatus.SetText(fmt.Sprintf("Probing %s...", summarizeRTSPURL(src.RTSPURL)))
+				actionStatus.SetText(i18n.T("Cameras.Probing", summarizeRTSPURL(src.RTSPURL)))
 				probeAndFillRTSPRow(src, func(codec, size string, fps int, probeErr error) {
 					if probeErr != nil {
-						dialog.ShowInformation("Probe Failed", probeErr.Error(), window)
-						actionStatus.SetText(fmt.Sprintf("Probe failed: %v", probeErr))
+						dialog.ShowInformation(i18n.T("Cameras.ProbeTitle"), i18n.Message(probeErr), window)
+						actionStatus.SetText(i18n.T("Cameras.ProbeFailed", probeErr))
 						return
 					}
 					msg := fmt.Sprintf("%s  %s", codec, size)
 					if fps > 0 {
 						msg = fmt.Sprintf("%s  %s  %d fps", codec, size, fps)
 					}
-					dialog.ShowCustomConfirm("RTSP Probe Result", "Apply", "Cancel",
+					dialog.ShowCustomConfirm(i18n.T("Cameras.ProbeTitle"), i18n.T("Common.Apply"), i18n.T("Common.Cancel"),
 						widget.NewLabel(msg),
 						func(apply bool) {
 							if apply {
@@ -3070,8 +3115,8 @@ func BuildUI(window fyne.Window) *UI {
 								row.probeDirty = false
 								row.dirtyReasons = removeReason(row.dirtyReasons, "probe")
 								if err := saveRTSPRow(row); err != nil {
-									dialog.ShowError(err, window)
-									actionStatus.SetText(fmt.Sprintf("Save failed: %v", err))
+									dialog.ShowError(i18n.Localized(err), window)
+									actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 								}
 							}
 						}, window)
@@ -3080,8 +3125,8 @@ func BuildUI(window fyne.Window) *UI {
 			}, func() {
 				// Remove handler
 				if err := removeRTSPRow(rtspRows[index]); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Remove failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.RemoveFailed", err))
 				}
 			}, func(shortID string) { copyBridgeURL(window, shortID, bridgeNote.SetText) }))
 		}
@@ -3292,8 +3337,8 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		owners, err := jobutil.FindUDPPortOwners(item.OutputPort)
 		if err != nil {
-			dialog.ShowError(err, window)
-			actionStatus.SetText(fmt.Sprintf("Start failed: %v", err))
+			dialog.ShowError(i18n.Localized(err), window)
+			actionStatus.SetText(i18n.T("Cameras.StartFailed", err))
 			return
 		}
 		if len(owners) == 0 {
@@ -3303,23 +3348,23 @@ func BuildUI(window fyne.Window) *UI {
 			return
 		}
 
-		heading := widget.NewLabel("Port is busy. Kill the existing process?")
-		details := widget.NewLabel(fmt.Sprintf("Port %d is in use by %s.", item.OutputPort, jobutil.DescribePortProcesses(owners)))
+		heading := widget.NewLabel(i18n.T("Port.Question"))
+		details := widget.NewLabel(i18n.T("Port.UsedByProcess", item.OutputPort, jobutil.DescribePortProcesses(owners)))
 		status := widget.NewLabel("")
-		cancelBtn := widget.NewButton("Cancel", nil)
-		killBtn := widget.NewButton("Kill", nil)
+		cancelBtn := widget.NewButton(i18n.T("Common.Cancel"), nil)
+		killBtn := widget.NewButton(i18n.T("Port.StopProcess"), nil)
 		buttons := container.NewHBox(cancelBtn, killBtn)
 		body := container.NewVBox(heading, details, status, buttons)
-		prompt := dialog.NewCustomWithoutButtons("Port Busy", body, window)
+		prompt := dialog.NewCustomWithoutButtons(i18n.T("Port.Busy"), body, window)
 
 		cancelBtn.OnTapped = func() {
 			prompt.Hide()
-			actionStatus.SetText(fmt.Sprintf("Start canceled for %s.", item.Name))
+			actionStatus.SetText(i18n.T("Cameras.StartCanceled", item.Name))
 		}
 		killBtn.OnTapped = func() {
 			killBtn.Disable()
 			cancelBtn.Disable()
-			status.SetText(fmt.Sprintf("Stopping process on port %d...", item.OutputPort))
+			status.SetText(i18n.T("Port.StoppingProcess", item.OutputPort))
 			go func(port int, name string) {
 				killErr := jobutil.StopUDPPortOwners(port, 3*time.Second)
 				if killErr == nil {
@@ -3327,11 +3372,11 @@ func BuildUI(window fyne.Window) *UI {
 				}
 				fyne.Do(func() {
 					if killErr != nil {
-						status.SetText(fmt.Sprintf("Failed to kill existing process: %v", killErr))
-						cancelBtn.SetText("Close")
+						status.SetText(i18n.T("Port.StopFailed", killErr))
+						cancelBtn.SetText(i18n.T("Common.Close"))
 						cancelBtn.Enable()
 						killBtn.Enable()
-						actionStatus.SetText(fmt.Sprintf("Start failed: %v", killErr))
+						actionStatus.SetText(i18n.T("Cameras.StartFailed", killErr))
 						return
 					}
 					prompt.Hide()
@@ -3347,21 +3392,21 @@ func BuildUI(window fyne.Window) *UI {
 	startSourceFromUI = func(spec sourceSpec) {
 		item, ok := findInventorySource(spec.Key)
 		if !ok {
-			err := fmt.Errorf("source %s not found", spec.Name)
-			dialog.ShowError(err, window)
-			actionStatus.SetText(fmt.Sprintf("Start failed: %v", err))
+			err := i18n.Error("Cameras.SourceNotFound", spec.Name)
+			dialog.ShowError(i18n.Localized(err), window)
+			actionStatus.SetText(i18n.T("Cameras.StartFailed", err))
 			return
 		}
 		if err := validateSourceStart(item); err != nil {
-			dialog.ShowError(err, window)
-			actionStatus.SetText(fmt.Sprintf("Start failed: %v", err))
+			dialog.ShowError(i18n.Localized(err), window)
+			actionStatus.SetText(i18n.T("Cameras.StartFailed", err))
 			return
 		}
 		promptToFreeBusyPort(item, func() {
-			actionStatus.SetText(fmt.Sprintf("Starting %s...", item.Name))
+			actionStatus.SetText(i18n.T("Cameras.Starting", item.Name))
 			if err := toggleSingleSource(spec, true); err != nil {
-				dialog.ShowError(err, window)
-				actionStatus.SetText(fmt.Sprintf("Start failed: %v", err))
+				dialog.ShowError(i18n.Localized(err), window)
+				actionStatus.SetText(i18n.T("Cameras.StartFailed", err))
 			}
 		})
 	}
@@ -3369,7 +3414,7 @@ func BuildUI(window fyne.Window) *UI {
 	setSourceMonitoringOn := func(spec sourceSpec, on bool) error {
 		item, ok := findInventorySource(spec.Key)
 		if !ok {
-			return fmt.Errorf("source %s not found", spec.Name)
+			return i18n.Error("Cameras.SourceNotFound", spec.Name)
 		}
 		switch spec.SourceType {
 		case "usb":
@@ -3408,7 +3453,7 @@ func BuildUI(window fyne.Window) *UI {
 			return fmt.Errorf("unsupported source type %s", spec.SourceType)
 		}
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			return fmt.Errorf("save failed: %w", err)
+			return i18n.Error("Common.SaveFailed", err)
 		}
 		refreshInventoryFromConfig(false)
 		return nil
@@ -3417,15 +3462,15 @@ func BuildUI(window fyne.Window) *UI {
 	toggleSingleSource = func(spec sourceSpec, enabled bool) error {
 		item, ok := findInventorySource(spec.Key)
 		if !ok {
-			return fmt.Errorf("source %s not found", spec.Name)
+			return i18n.Error("Cameras.SourceNotFound", spec.Name)
 		}
 		if enabled {
 			if item.OutputPort <= 0 {
-				return fmt.Errorf("%s has no output port configured", item.Name)
+				return i18n.Error("Cameras.NoPort", item.Name)
 			}
 			for _, src := range monitoringSources {
 				if src.Key != item.Key && src.OutputPort > 0 && src.OutputPort == item.OutputPort {
-					return fmt.Errorf("port %d is already used by %s", item.OutputPort, src.Name)
+					return i18n.Error("Cameras.PortUsed", item.OutputPort, src.Name)
 				}
 			}
 			if err := setSourceMonitoringOn(*item, true); err != nil {
@@ -3436,19 +3481,19 @@ func BuildUI(window fyne.Window) *UI {
 			if streamIndex < 0 || !(*currentStreams)[streamIndex].isRunning() {
 				warning, err := startSingleSource(*item, true)
 				if err != nil {
-					return fmt.Errorf("failed to start %s: %w", item.Name, err)
+					return i18n.Error("Cameras.CannotStart", item.Name, err)
 				}
 				if warning != "" {
-					refreshMonitoringStatus(fmt.Sprintf("Started %s. %s", item.Name, warning))
+					refreshMonitoringStatus(i18n.T("Cameras.Started", item.Name) + " " + warning)
 				} else {
-					refreshMonitoringStatus(fmt.Sprintf("Started %s", item.Name))
+					refreshMonitoringStatus(i18n.T("Cameras.Started", item.Name))
 				}
 				if err := clearRestartDirtyForSource(*item); err != nil {
 					return err
 				}
 				return nil
 			}
-			refreshMonitoringStatus(fmt.Sprintf("Started %s", item.Name))
+			refreshMonitoringStatus(i18n.T("Cameras.Started", item.Name))
 			return nil
 		}
 		if err := setSourceMonitoringOn(*item, false); err != nil {
@@ -3461,34 +3506,34 @@ func BuildUI(window fyne.Window) *UI {
 		if err := clearRestartDirtyForSource(*item); err != nil {
 			return err
 		}
-		refreshMonitoringStatus(fmt.Sprintf("Stopped %s", item.Name))
+		refreshMonitoringStatus(i18n.T("Cameras.Stopped", item.Name))
 		return nil
 	}
 
 	stopSourceFromUI = func(spec sourceSpec) {
 		item, ok := findInventorySource(spec.Key)
 		if !ok {
-			err := fmt.Errorf("source %s not found", spec.Name)
-			dialog.ShowError(err, window)
-			actionStatus.SetText(fmt.Sprintf("Stop failed: %v", err))
+			err := i18n.Error("Cameras.SourceNotFound", spec.Name)
+			dialog.ShowError(i18n.Localized(err), window)
+			actionStatus.SetText(i18n.T("Cameras.StopFailed", err))
 			return
 		}
 		if err := setSourceMonitoringOn(*item, false); err != nil {
-			dialog.ShowError(err, window)
-			actionStatus.SetText(fmt.Sprintf("Stop failed: %v", err))
+			dialog.ShowError(i18n.Localized(err), window)
+			actionStatus.SetText(i18n.T("Cameras.StopFailed", err))
 			return
 		}
 
 		streamIndex := findStreamIndex(spec.Key)
 		if streamIndex < 0 {
 			resetRTSPRecovery(spec.Key)
-			refreshMonitoringStatus(fmt.Sprintf("Stopped %s", item.Name))
+			refreshMonitoringStatus(i18n.T("Cameras.Stopped", item.Name))
 			return
 		}
 		stream := (*currentStreams)[streamIndex]
 		stream.markStopping("toggle source off")
 		table.Refresh()
-		actionStatus.SetText(fmt.Sprintf("Stopping %s...", item.Name))
+		actionStatus.SetText(i18n.T("Cameras.Stopping", item.Name))
 
 		go func(stream *cameraStream, key, name string) {
 			stopErr := stopProcess(stream, "toggle source off")
@@ -3498,28 +3543,28 @@ func BuildUI(window fyne.Window) *UI {
 				}
 				resetRTSPRecovery(key)
 				if stopErr != nil {
-					dialog.ShowError(stopErr, window)
-					actionStatus.SetText(fmt.Sprintf("Stop failed: %v", stopErr))
+					dialog.ShowError(i18n.Localized(stopErr), window)
+					actionStatus.SetText(i18n.T("Cameras.StopFailed", stopErr))
 					table.Refresh()
 					return
 				}
 				if err := clearRestartDirtyForSource(*item); err != nil {
-					dialog.ShowError(err, window)
-					actionStatus.SetText(fmt.Sprintf("Stop failed: %v", err))
+					dialog.ShowError(i18n.Localized(err), window)
+					actionStatus.SetText(i18n.T("Cameras.StopFailed", err))
 					return
 				}
-				refreshMonitoringStatus(fmt.Sprintf("Stopped %s", name))
+				refreshMonitoringStatus(i18n.T("Cameras.Stopped", name))
 			})
 		}(stream, spec.Key, item.Name)
 	}
 
 	validateSourceStart = func(item *sourceSpec) error {
 		if item.OutputPort <= 0 {
-			return fmt.Errorf("%s has no output port configured", item.Name)
+			return i18n.Error("Cameras.NoPort", item.Name)
 		}
 		for _, src := range monitoringSources {
 			if src.Key != item.Key && src.OutputPort > 0 && src.OutputPort == item.OutputPort {
-				return fmt.Errorf("port %d is already used by %s", item.OutputPort, src.Name)
+				return i18n.Error("Cameras.PortUsed", item.OutputPort, src.Name)
 			}
 		}
 		return nil
@@ -3528,7 +3573,7 @@ func BuildUI(window fyne.Window) *UI {
 	restartSourceWithRecovery := func(spec sourceSpec, resetRecovery bool) error {
 		item, ok := findInventorySource(spec.Key)
 		if !ok {
-			return fmt.Errorf("source %s not found", spec.Name)
+			return i18n.Error("Cameras.SourceNotFound", spec.Name)
 		}
 		logging.InfoLogger.Printf("Restart requested for %s on port %d", item.Name, item.OutputPort)
 		if err := validateSourceStart(item); err != nil {
@@ -3544,16 +3589,16 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		warning, err := startSingleSource(*item, resetRecovery)
 		if err != nil {
-			return fmt.Errorf("failed to restart %s: %w", item.Name, err)
+			return i18n.Error("Cameras.CannotStart", item.Name, err)
 		}
 		if err := clearRestartDirtyForSource(*item); err != nil {
 			return err
 		}
 		logging.InfoLogger.Printf("Restart completed for %s on port %d", item.Name, item.OutputPort)
 		if warning != "" {
-			refreshMonitoringStatus(fmt.Sprintf("Restarted %s. %s", item.Name, warning))
+			refreshMonitoringStatus(i18n.T("Cameras.Restarted", item.Name) + " " + warning)
 		} else {
-			refreshMonitoringStatus(fmt.Sprintf("Restarted %s", item.Name))
+			refreshMonitoringStatus(i18n.T("Cameras.Restarted", item.Name))
 		}
 		return nil
 	}
@@ -3613,7 +3658,7 @@ func BuildUI(window fyne.Window) *UI {
 			state.attempts = retryNumber
 			state.nextRetry = now.Add(delay)
 			logging.ErrorLogger.Printf("RTSP WATCHDOG TIMEOUT: source=%s port=%d url=%s reason=%s retry=%d backoff=%s next_retry_at=%s", item.Name, item.OutputPort, item.Camera.Device, reason, retryNumber, delay, state.nextRetry.Format(time.RFC3339))
-			message := fmt.Sprintf("RTSP source %s stopped; retry %d in %s", item.Name, retryNumber, delay)
+			message := i18n.T("Cameras.RTSPRetry", item.Name, retryNumber, delay)
 			fyne.Do(func() {
 				actionStatus.SetText(message)
 				updateCameraStatusLabel(currentInventory.Status)
@@ -3649,7 +3694,7 @@ func BuildUI(window fyne.Window) *UI {
 				continue
 			}
 			if warning != "" {
-				message := fmt.Sprintf("Restarted %s. %s", spec.Name, warning)
+				message := i18n.T("Cameras.Restarted", spec.Name) + " " + warning
 				fyne.Do(func() { actionStatus.SetText(message) })
 			}
 			logging.InfoLogger.Printf("RTSP WATCHDOG RETRY STARTED: source=%s port=%d retry=%d", spec.Name, spec.OutputPort, state.attempts)
@@ -3696,7 +3741,7 @@ func BuildUI(window fyne.Window) *UI {
 		if len(currentInventory.PendingVerification) == 0 {
 			return prefix
 		}
-		return fmt.Sprintf("%s Config review needed: %s", prefix, strings.Join(currentInventory.PendingVerification, ", "))
+		return prefix + " " + i18n.T("Cameras.ReviewNeeded", strings.Join(currentInventory.PendingVerification, ", "))
 	}
 
 	applyBroadcastUIToConfig = func() error {
@@ -3709,7 +3754,7 @@ func BuildUI(window fyne.Window) *UI {
 				}
 			}
 			if len(destinations) == 0 {
-				return fmt.Errorf("at least one unicast destination is required")
+				return i18n.Error("Unicast.Required")
 			}
 			camerasConfig.Unicast.Enabled = true
 			camerasConfig.Unicast.Destinations = destinations
@@ -3719,7 +3764,7 @@ func BuildUI(window fyne.Window) *UI {
 		newIP := strings.TrimSpace(ipEntry.Text)
 		parsedIP := net.ParseIP(newIP)
 		if parsedIP == nil || !parsedIP.IsMulticast() {
-			return fmt.Errorf("invalid multicast IP")
+			return i18n.Error("Cameras.InvalidMulticast")
 		}
 		camerasConfig.Unicast.Enabled = false
 		camerasConfig.Multicast.IP = newIP
@@ -3777,7 +3822,7 @@ func BuildUI(window fyne.Window) *UI {
 			}
 			if assignment.OutputPort > 0 {
 				if owner, exists := portOwners[assignment.OutputPort]; exists {
-					return fmt.Errorf("duplicate output port %d for %s and %s", assignment.OutputPort, owner, assignment.Name)
+					return i18n.Error("Cameras.DuplicatePort", assignment.OutputPort, owner, assignment.Name)
 				}
 				portOwners[assignment.OutputPort] = assignment.Name
 			}
@@ -3803,7 +3848,7 @@ func BuildUI(window fyne.Window) *UI {
 			}
 			if source.OutputPort > 0 {
 				if owner, exists := portOwners[source.OutputPort]; exists {
-					return fmt.Errorf("duplicate output port %d for %s and %s", source.OutputPort, owner, source.Name)
+					return i18n.Error("Cameras.DuplicatePort", source.OutputPort, owner, source.Name)
 				}
 				portOwners[source.OutputPort] = source.Name
 			}
@@ -3867,7 +3912,7 @@ func BuildUI(window fyne.Window) *UI {
 				continue
 			}
 			if src.OutputPort == port {
-				return fmt.Errorf("duplicate output port %d for %s and %s", port, name, src.Name)
+				return i18n.Error("Cameras.DuplicatePort", port, name, src.Name)
 			}
 		}
 		for _, src := range currentInventory.RTSP {
@@ -3875,7 +3920,7 @@ func BuildUI(window fyne.Window) *UI {
 				continue
 			}
 			if src.OutputPort == port {
-				return fmt.Errorf("duplicate output port %d for %s and %s", port, name, src.Name)
+				return i18n.Error("Cameras.DuplicatePort", port, name, src.Name)
 			}
 		}
 		return nil
@@ -3883,7 +3928,7 @@ func BuildUI(window fyne.Window) *UI {
 
 	validateConfigShortID := func(sourceType, key, shortID, name string) error {
 		if owner, found := duplicateShortIDOwner(shortID, sourceType, key, currentInventory.USB, currentInventory.RTSP); found {
-			return fmt.Errorf("duplicate short ID %s for %s and %s", strings.TrimSpace(shortID), name, owner)
+			return i18n.Error("Cameras.DuplicateShortID", strings.TrimSpace(shortID), name, owner)
 		}
 		return nil
 	}
@@ -3906,7 +3951,7 @@ func BuildUI(window fyne.Window) *UI {
 			}
 		}
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			return fmt.Errorf("save failed: %w", err)
+			return i18n.Error("Common.SaveFailed", err)
 		}
 		refreshInventoryFromConfig(false)
 		return nil
@@ -4118,16 +4163,16 @@ func BuildUI(window fyne.Window) *UI {
 		assignmentPtr := ensureDeviceAssignment(sourceSpec{AttachmentPath: row.attachmentPath, Key: row.matchKey, Name: assignment.Name, ShortID: assignment.ShortID})
 		*assignmentPtr = assignment
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			return fmt.Errorf("save failed: %w", err)
+			return i18n.Error("Common.SaveFailed", err)
 		}
 		refreshInventoryFromConfig(false)
 		if item, ok := findInventorySource(row.matchKey); ok {
 			syncUSBRowFromSpec(row, *item)
 		}
 		renderUSBRows()
-		message := fmt.Sprintf("Saved %s.", name)
+		message := i18n.T("Cameras.Saved", name)
 		if running && hasDirtyReason(assignment.DirtyReasons, "restart") {
-			message = fmt.Sprintf("Saved %s. Restart required.", name)
+			message = i18n.T("Cameras.SavedRestart", name)
 		}
 		actionStatus.SetText(verificationMessage(message))
 		return nil
@@ -4142,11 +4187,11 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		updatedAssignments, removed, ok := removeDeviceAssignment(camerasConfig.DeviceAssignments, row.attachmentPath, row.matchKey)
 		if !ok {
-			return fmt.Errorf("source %s not found", configRowName(row.nameEntry.Text, row.identity))
+			return i18n.Error("Cameras.SourceNotFound", configRowName(row.nameEntry.Text, row.identity))
 		}
 		camerasConfig.DeviceAssignments = updatedAssignments
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			return fmt.Errorf("save failed: %w", err)
+			return i18n.Error("Common.SaveFailed", err)
 		}
 		refreshInventoryFromConfig(false)
 		for i := range usbRows {
@@ -4157,7 +4202,7 @@ func BuildUI(window fyne.Window) *UI {
 		}
 		renderUSBRows()
 		name := configRowName(removed.Name, row.identity)
-		actionStatus.SetText(verificationMessage(fmt.Sprintf("Removed %s.", name)))
+		actionStatus.SetText(verificationMessage(i18n.T("Cameras.Removed", name)))
 		return nil
 	}
 
@@ -4168,7 +4213,7 @@ func BuildUI(window fyne.Window) *UI {
 			return err
 		}
 		if skip {
-			return fmt.Errorf("RTSP URL is required for configured sources")
+			return i18n.Error("Cameras.URLRequired")
 		}
 		name := configRowName(source.Name, summarizeRTSPURL(source.RTSPURL))
 		if err := validateConfigPort("rtsp", row.sourceID, source.OutputPort, name); err != nil {
@@ -4208,7 +4253,7 @@ func BuildUI(window fyne.Window) *UI {
 			camerasConfig.RTSPSources[index] = source
 		}
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			return fmt.Errorf("save failed: %w", err)
+			return i18n.Error("Common.SaveFailed", err)
 		}
 		if index >= 0 && index < len(camerasConfig.RTSPSources) {
 			row.sourceID = camerasConfig.RTSPSources[index].SourceID
@@ -4219,9 +4264,9 @@ func BuildUI(window fyne.Window) *UI {
 			syncRTSPRowFromSpec(row, *item)
 		}
 		renderRTSPRows()
-		message := fmt.Sprintf("Saved %s.", name)
+		message := i18n.T("Cameras.Saved", name)
 		if running && hasDirtyReason(source.DirtyReasons, "restart") {
-			message = fmt.Sprintf("Saved %s. Restart required.", name)
+			message = i18n.T("Cameras.SavedRestart", name)
 		}
 		actionStatus.SetText(verificationMessage(message))
 		return nil
@@ -4236,12 +4281,12 @@ func BuildUI(window fyne.Window) *UI {
 			}
 		}
 		if index < 0 {
-			return fmt.Errorf("source %s not found", configRowName(row.nameEntry.Text, summarizeRTSPURL(row.urlEntry.Text)))
+			return i18n.Error("Cameras.SourceNotFound", configRowName(row.nameEntry.Text, summarizeRTSPURL(row.urlEntry.Text)))
 		}
 		name := configRowName(camerasConfig.RTSPSources[index].Name, summarizeRTSPURL(camerasConfig.RTSPSources[index].RTSPURL))
 		camerasConfig.RTSPSources = append(camerasConfig.RTSPSources[:index], camerasConfig.RTSPSources[index+1:]...)
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			return fmt.Errorf("save failed: %w", err)
+			return i18n.Error("Common.SaveFailed", err)
 		}
 		refreshInventoryFromConfig(false)
 		for i := range rtspRows {
@@ -4251,7 +4296,7 @@ func BuildUI(window fyne.Window) *UI {
 			}
 		}
 		renderRTSPRows()
-		actionStatus.SetText(verificationMessage(fmt.Sprintf("Removed %s.", name)))
+		actionStatus.SetText(verificationMessage(i18n.T("Cameras.Removed", name)))
 		return nil
 	}
 
@@ -4307,7 +4352,7 @@ func BuildUI(window fyne.Window) *UI {
 				if currentEncoder != nil {
 					row[4] = currentEncoder.Name
 				} else {
-					row[4] = "software"
+					row[4] = i18n.T("Cameras.SoftwareEncoder")
 				}
 			}
 			row[5] = spec.Camera.Size
@@ -4318,7 +4363,7 @@ func BuildUI(window fyne.Window) *UI {
 				row[5] = snapshot[2]
 				row[7] = snapshot[4]
 			}
-			row[10] = monitoringSourceStatus(spec, stream, recoveryState)
+			row[10] = streamStatusText(monitoringSourceStatus(spec, stream, recoveryState))
 
 			if id.Col == 8 {
 				label.Hide()
@@ -4366,7 +4411,7 @@ func BuildUI(window fyne.Window) *UI {
 			if id.Col == 11 {
 				label.Hide()
 				button.Show()
-				button.SetText("Preview")
+				button.SetText(i18n.T("Cameras.Preview"))
 				button.SetIcon(nil)
 				button.Importance = widget.MediumImportance
 				if stream == nil || !stream.isInteractiveReady() {
@@ -4382,17 +4427,17 @@ func BuildUI(window fyne.Window) *UI {
 						clipLinkTimer.Stop()
 					}
 					clipLink.Hide()
-					actionStatus.SetText("Preview/Record: ready")
+					actionStatus.SetText(i18n.T("Cameras.ReadyToRecord"))
 					if err := launchPreview(capturedStream, func() {
 						fyne.Do(func() {
-							actionStatus.SetText("Preview/Record: ready")
+							actionStatus.SetText(i18n.T("Cameras.ReadyToRecord"))
 						})
 					}); err != nil {
-						actionStatus.SetText(fmt.Sprintf("Preview failed: %v", err))
+						actionStatus.SetText(i18n.T("Cameras.PreviewFailed", err))
 						logging.ErrorLogger.Printf("Failed to start ffplay preview for %s (%s): %v", capturedStream.camera.Name, capturedStream.udpDest, err)
 						return
 					}
-					actionStatus.SetText(fmt.Sprintf("Previewing: %s (%s)", capturedStream.camera.Name, capturedStream.camera.Size))
+					actionStatus.SetText(i18n.T("Cameras.Previewing", capturedStream.camera.Name, capturedStream.camera.Size))
 				}
 				return
 			}
@@ -4400,7 +4445,7 @@ func BuildUI(window fyne.Window) *UI {
 			if id.Col == 12 {
 				label.Hide()
 				button.Show()
-				button.SetText("Record 10s")
+				button.SetText(i18n.T("Cameras.Record10s"))
 				button.SetIcon(nil)
 				button.Importance = widget.MediumImportance
 				if stream == nil || !stream.isInteractiveReady() {
@@ -4415,19 +4460,19 @@ func BuildUI(window fyne.Window) *UI {
 						clipLinkTimer.Stop()
 					}
 					clipLink.Hide()
-					actionStatus.SetText(fmt.Sprintf("Recording 10s: %s", capturedStream.camera.Name))
+					actionStatus.SetText(i18n.T("Cameras.RecordingClip", capturedStream.camera.Name))
 					go func(s *cameraStream) {
 						outputPath, err := recordClip(s)
 						if err != nil {
 							fyne.Do(func() {
-								actionStatus.SetText(fmt.Sprintf("Record failed: %v", err))
+								actionStatus.SetText(i18n.T("Cameras.RecordFailed", err))
 							})
 							logging.ErrorLogger.Printf("Failed to record clip for %s (%s): %v", s.camera.Name, s.udpDest, err)
 							return
 						}
 						path := outputPath
 						fyne.Do(func() {
-							actionStatus.SetText("Saved: ")
+							actionStatus.SetText(i18n.T("Cameras.SavedAs"))
 							clipLink.SetText(filepath.FromSlash(path))
 							clipLink.OnTapped = func() {
 								scheduleClipHide(1 * time.Minute)
@@ -4437,7 +4482,7 @@ func BuildUI(window fyne.Window) *UI {
 											clipLinkTimer.Stop()
 										}
 										clipLink.Hide()
-										actionStatus.SetText("Preview/Record: ready")
+										actionStatus.SetText(i18n.T("Cameras.ReadyToRecord"))
 									})
 								})
 							}
@@ -4456,19 +4501,21 @@ func BuildUI(window fyne.Window) *UI {
 		},
 	)
 
-	table.SetColumnWidth(0, 220)
-	table.SetColumnWidth(1, 85)
-	table.SetColumnWidth(2, 65)
-	table.SetColumnWidth(3, 70)
-	table.SetColumnWidth(4, 100)
-	table.SetColumnWidth(5, 100)
-	table.SetColumnWidth(6, 100)
-	table.SetColumnWidth(7, 100)
-	table.SetColumnWidth(8, 48)
-	table.SetColumnWidth(9, 48)
-	table.SetColumnWidth(10, 180)
-	table.SetColumnWidth(11, 80)
-	table.SetColumnWidth(12, 100)
+	// The widths are for English; a longer translation makes the column wider.
+	for column, width := range []float32{220, 85, 65, 70, 100, 100, 100, 100, 48, 48, 180, 80, 100} {
+		header := widget.NewLabelWithStyle(headers[column], fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		switch column {
+		case 10:
+			width = widthFor(width, header, widget.NewLabel(i18n.T("Stream.StartingAttempt", 99)))
+		case 11:
+			width = widthFor(width, header, widget.NewButton(i18n.T("Cameras.Preview"), nil))
+		case 12:
+			width = widthFor(width, header, widget.NewButton(i18n.T("Cameras.Record10s"), nil))
+		default:
+			width = widthFor(width, header)
+		}
+		table.SetColumnWidth(column, width)
+	}
 
 	stopAll := func() {
 		stopAllPreviews()
@@ -4478,7 +4525,7 @@ func BuildUI(window fyne.Window) *UI {
 	}
 
 	restartWithInventory = func(inv sourceInventory, successMessage string) {
-		actionStatus.SetText("Restarting streams...")
+		actionStatus.SetText(i18n.T("Cameras.RestartingStreams"))
 		stopAll()
 		time.Sleep(500 * time.Millisecond)
 
@@ -4503,21 +4550,21 @@ func BuildUI(window fyne.Window) *UI {
 		updateCameraStatusLabel(inv.Status)
 		actionStatus.SetText(successMessage)
 		if strings.TrimSpace(unicastWarning) != "" {
-			dialog.ShowInformation("Unicast Destinations Disabled", unicastWarning, window)
+			dialog.ShowInformation(i18n.T("Cameras.UnicastDestinations"), unicastWarning, window)
 		}
 	}
 
 	restartStreams = func() {
 		if err := applyUIToConfig(); err != nil {
-			actionStatus.SetText(err.Error())
+			actionStatus.SetText(i18n.Message(err))
 			return
 		}
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			actionStatus.SetText(fmt.Sprintf("Save failed: %v", err))
+			actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 			return
 		}
 		savedBroadcastSignature = currentBroadcastUISignature()
-		restartWithInventory(buildCachedSourceInventory(currentInventory, currentEncoder), "Streams restarted")
+		restartWithInventory(buildCachedSourceInventory(currentInventory, currentEncoder), i18n.T("Cameras.StreamsRestarted"))
 		setBroadcastRestartDirty()
 	}
 
@@ -4525,42 +4572,42 @@ func BuildUI(window fyne.Window) *UI {
 		restartStreams()
 	}
 	stopAllBtn.OnTapped = func() {
-		dialog.ShowConfirm("Stop All Streams?",
-			"This will stop all camera streams.",
+		dialog.ShowConfirm(i18n.T("Cameras.StopAllStreams"),
+			i18n.T("Cameras.StopAllMessage"),
 			func(ok bool) {
 				if !ok {
 					return
 				}
-				actionStatus.SetText("Stopping all streams...")
+				actionStatus.SetText(i18n.T("Cameras.StoppingAll"))
 				stopAll()
 				*currentStreams = nil
 				table.Refresh()
-				updateCameraStatusLabel("All streams stopped.")
-				actionStatus.SetText("All streams stopped.")
+				updateCameraStatusLabel(i18n.T("Cameras.AllStopped"))
+				actionStatus.SetText(i18n.T("Cameras.AllStopped"))
 			}, window)
 	}
 	broadcastRestartBtn.OnTapped = func() {
 		if err := applyBroadcastUIToConfig(); err != nil {
-			actionStatus.SetText(fmt.Sprintf("Broadcast save failed: %v", err))
+			actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 			return
 		}
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-			actionStatus.SetText(fmt.Sprintf("Broadcast save failed: %v", err))
+			actionStatus.SetText(i18n.T("Common.SaveFailed", err))
 			return
 		}
 		savedBroadcastSignature = currentBroadcastUISignature()
-		restartWithInventory(buildCachedSourceInventory(currentInventory, currentEncoder), "Broadcast settings applied")
+		restartWithInventory(buildCachedSourceInventory(currentInventory, currentEncoder), i18n.T("Cameras.BroadcastApplied"))
 		setBroadcastRestartDirty()
 	}
 	rescanBtn.OnTapped = func() {
 		if err := applyUIToConfig(); err != nil {
-			actionStatus.SetText(fmt.Sprintf("Rescan failed: %v", err))
+			actionStatus.SetText(i18n.T("Cameras.RescanFailed", err))
 			return
 		}
 		rescanBtn.Disable()
-		actionStatus.SetText(detectionProgressUIStrings.RescanningSourcesStatus)
+		actionStatus.SetText(i18n.T("Progress.Rescanning"))
 		logging.InfoLogger.Printf("Configuration rescan requested")
-		progressDialog, reportProgress, progressHasErrors := newDetectionProgressDialog(window, detectionProgressUIStrings.RescanningSourcesTitle)
+		progressDialog, reportProgress, progressHasErrors := newDetectionProgressDialog(window, i18n.T("Progress.Rescanning"))
 		progressDialog.Show()
 		reportProgress(recording.ProgressMsg(recording.ProgPreparing, ""))
 		go func() {
@@ -4568,11 +4615,11 @@ func BuildUI(window fyne.Window) *UI {
 			inv := buildSourceInventoryWithProgress(reportProgress)
 			if inv.ConfigChanged {
 				if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-					inv.Errors = append(inv.Errors, fmt.Sprintf("save disabled absent sources: %v", err))
+					inv.Errors = append(inv.Errors, i18n.Error("Common.SaveFailed", err))
 				}
 			}
 			for _, item := range inv.Errors {
-				reportProgress(recording.ProgressMsg(recording.ProgError, item))
+				reportProgress(recording.ProgressMsg(recording.ProgError, i18n.Message(item)))
 			}
 			fyne.Do(func() {
 				currentInventory = inv
@@ -4585,9 +4632,9 @@ func BuildUI(window fyne.Window) *UI {
 				table.Refresh()
 				updateCameraStatusLabel(inv.Status)
 				if progressHasErrors() {
-					actionStatus.SetText(detectionProgressUIStrings.RescanCompletedWithErrors)
+					actionStatus.SetText(i18n.T("Progress.RescanErrors"))
 				} else {
-					actionStatus.SetText(verificationMessage(detectionProgressUIStrings.RescanCompleted))
+					actionStatus.SetText(verificationMessage(i18n.T("Progress.RescanDone")))
 					progressDialog.Hide()
 				}
 				rescanBtn.Enable()
@@ -4597,7 +4644,7 @@ func BuildUI(window fyne.Window) *UI {
 	}
 
 	startInitialDetection := func() {
-		startupProgressDialog, reportStartupProgress, startupHasErrors := newDetectionProgressDialog(window, detectionProgressUIStrings.DetectingSourcesTitle)
+		startupProgressDialog, reportStartupProgress, startupHasErrors := newDetectionProgressDialog(window, i18n.T("Progress.Detecting"))
 		startupProgressDialog.Show()
 		reportStartupProgress(recording.ProgressMsg(recording.ProgPreparing, ""))
 		go func() {
@@ -4607,7 +4654,7 @@ func BuildUI(window fyne.Window) *UI {
 			inv := buildSourceInventoryWithProgress(reportStartupProgress)
 			if inv.ConfigChanged {
 				if err := camerascfg.SaveConfig(camerasConfig); err != nil {
-					inv.Errors = append(inv.Errors, fmt.Sprintf("save disabled absent sources: %v", err))
+					inv.Errors = append(inv.Errors, i18n.Error("Common.SaveFailed", err))
 				}
 			}
 			if inv.Encoder != nil {
@@ -4618,7 +4665,7 @@ func BuildUI(window fyne.Window) *UI {
 			if len(inv.Errors) > 0 {
 				for _, item := range inv.Errors {
 					logging.ErrorLogger.Println(item)
-					reportStartupProgress(recording.ProgressMsg(recording.ProgError, item))
+					reportStartupProgress(recording.ProgressMsg(recording.ProgError, i18n.Message(item)))
 				}
 			}
 
@@ -4637,7 +4684,7 @@ func BuildUI(window fyne.Window) *UI {
 			var newStreams []*cameraStream
 			var startupUnicastWarning string
 			if len(inv.Active) > 0 && len(inv.Errors) == 0 && !config.NoVideo {
-				reportStartupProgress(recording.ProgressMsg(recording.ProgInventoryReady, fmt.Sprintf("Validating %d stream(s)...", len(inv.Active))))
+				reportStartupProgress(recording.ProgressMsg(recording.ProgInventoryReady, fmt.Sprintf("active=%d", len(inv.Active))))
 				newStreams, startupUnicastWarning = startAllStreams(inv.Active, inv.Encoder, &streamStartupCallbacks{
 					progress: reportStartupProgress,
 					action: func(message string) {
@@ -4661,18 +4708,18 @@ func BuildUI(window fyne.Window) *UI {
 					if len(newStreams) > 0 || config.NoVideo {
 						updateCameraStatusLabel(inv.Status)
 					} else {
-						updateCameraStatusLabel("No streams started successfully. Check logs for errors.")
+						updateCameraStatusLabel(i18n.T("Cameras.NoneStarted"))
 					}
 					if strings.TrimSpace(startupUnicastWarning) != "" {
-						dialog.ShowInformation("Unicast Destinations Disabled", startupUnicastWarning, window)
+						dialog.ShowInformation(i18n.T("Cameras.UnicastDestinations"), startupUnicastWarning, window)
 					}
 				} else {
 					updateCameraStatusLabel(inv.Status)
 				}
 				if startupHasErrors() {
-					actionStatus.SetText(detectionProgressUIStrings.DetectionCompletedWithErrors)
+					actionStatus.SetText(i18n.T("Progress.DetectionErrors"))
 				} else {
-					actionStatus.SetText("Preview/Record: ready")
+					actionStatus.SetText(i18n.T("Cameras.ReadyToRecord"))
 					startupProgressDialog.Hide()
 				}
 				table.Refresh()
@@ -4712,12 +4759,12 @@ func BuildUI(window fyne.Window) *UI {
 	}
 
 	multicastRow := container.NewHBox(
-		widget.NewLabel("Multicast IP:"),
+		widget.NewLabel(i18n.T("Cameras.MulticastIP")),
 		ipEntryField,
 		localOnlyCheck,
 	)
 	unicastRow := container.NewVBox(
-		widget.NewLabel("Unicast destinations:"),
+		widget.NewLabel(i18n.T("Cameras.UnicastDestinations")),
 		unicastContainer,
 	)
 	updateModeUI := func() {
@@ -4745,20 +4792,20 @@ func BuildUI(window fyne.Window) *UI {
 	setBroadcastRestartDirty()
 
 	portRow := container.NewHBox(
-		widget.NewLabel("Mode:"),
+		widget.NewLabel(i18n.T("Cameras.Mode")),
 		fixedWidth(120, modeSelect),
 		broadcastRestartBtn,
 	)
 
 	broadcastSection := container.NewVBox(
-		newSectionTitle("Broadcast Mode"),
+		newSectionTitle(i18n.T("Cameras.BroadcastMode")),
 		newVerticalGap(6),
 		portRow,
 		multicastRow,
 		unicastRow,
 	)
 	encoderSection := container.NewVBox(
-		newSectionTitle("Detected Encoder"),
+		newSectionTitle(i18n.T("Cameras.DetectedEncoder")),
 		newVerticalGap(6),
 		encoderStatusLabel,
 	)
@@ -4767,12 +4814,12 @@ func BuildUI(window fyne.Window) *UI {
 		encoderSection,
 	)
 	usbSection := container.NewVBox(
-		newSectionTitle("Detected Sources"),
+		newSectionTitle(i18n.T("Cameras.DetectedSources")),
 		newVerticalGap(6),
 		usbRowsContainer,
 	)
 	rtspSection := container.NewVBox(
-		newSectionTitle("RTSP Sources"),
+		newSectionTitle(i18n.T("Cameras.RTSPSources")),
 		newVerticalGap(6),
 		rtspRowsContainer,
 	)
@@ -4794,7 +4841,7 @@ func BuildUI(window fyne.Window) *UI {
 		monitoringBody,
 	)
 	rescanBtn.Importance = widget.HighImportance
-	restartFromConfigBtn := widget.NewButton("Restart Streams", func() {
+	restartFromConfigBtn := widget.NewButton(i18n.T("Cameras.RestartStreams"), func() {
 		restartStreams()
 	})
 	restartFromConfigBtn.Importance = widget.HighImportance
@@ -4814,7 +4861,7 @@ func BuildUI(window fyne.Window) *UI {
 	configurationTab.SetMinSize(fyne.NewSize(0, 420))
 
 	var includeInternalCamerasItem *fyne.MenuItem
-	includeInternalCamerasItem = fyne.NewMenuItem("Include Internal Cameras", func() {
+	includeInternalCamerasItem = fyne.NewMenuItem(i18n.T("Cameras.IncludeInternal"), func() {
 		if camerasConfig == nil {
 			return
 		}
@@ -4823,7 +4870,7 @@ func BuildUI(window fyne.Window) *UI {
 		camerasConfig.Cameras.IncludeAll = !previous
 		if err := camerascfg.SaveConfig(camerasConfig); err != nil {
 			camerasConfig.Cameras.IncludeAll = previous
-			dialog.ShowError(fmt.Errorf("save Include Internal Cameras setting: %w", err), window)
+			dialog.ShowError(errors.New(i18n.T("Common.SaveFailed", err)), window)
 			return
 		}
 
@@ -4839,13 +4886,13 @@ func BuildUI(window fyne.Window) *UI {
 	}
 
 	menus := []*fyne.Menu{
-		fyne.NewMenu("Cameras",
+		fyne.NewMenu(i18n.T("Main.Cameras"),
 			includeInternalCamerasItem,
 			fyne.NewMenuItemSeparator(),
-			fyne.NewMenuItem("Rescan Sources", func() {
+			fyne.NewMenuItem(i18n.T("Cameras.RescanSources"), func() {
 				rescanBtn.OnTapped()
 			}),
-			fyne.NewMenuItem("Restart Streams", func() {
+			fyne.NewMenuItem(i18n.T("Cameras.RestartStreams"), func() {
 				restartStreams()
 			}),
 		),

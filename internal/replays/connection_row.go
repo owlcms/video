@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/monitor"
 )
@@ -87,14 +88,14 @@ func newConnectionRow(cfg *replayscfg.Config, window fyne.Window) fyne.CanvasObj
 		}
 		applyServerAddress(cfg, window, value)
 	})
-	address.SetPlaceHolder("Not located")
+	address.SetPlaceHolder(i18n.T("Server.NotLocatedShort"))
 
 	platform := widget.NewSelect(nil, func(selected string) {
 		if selected != "" && selected != cfg.Platform {
 			applyPlatform(cfg, window, selected)
 		}
 	})
-	platform.PlaceHolder = "No platform"
+	platform.PlaceHolder = i18n.T("Platform.NoneShort")
 
 	refresh := func() {
 		if cfg.OwlCMS != shownAddress {
@@ -131,9 +132,9 @@ func newConnectionRow(cfg *replayscfg.Config, window fyne.Window) fyne.CanvasObj
 	}()
 
 	return container.NewHBox(
-		widget.NewLabel("owlcms server:"),
+		widget.NewLabel(i18n.T("Server.Label")),
 		container.NewGridWrap(fyne.NewSize(180, address.MinSize().Height), address),
-		widget.NewLabel("Platform:"),
+		widget.NewLabel(i18n.T("Platform.Label")),
 		platform,
 	)
 }

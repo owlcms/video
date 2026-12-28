@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Replays{{if and .HasMultiplePlatforms .Platform}} - Platform {{.Platform}}{{else if .HasMultiplePlatforms}} - No Platform Selected{{end}}</title>
+    <title>{{if and .HasMultiplePlatforms .Platform}}{{T "Web.TitlePlatform" .Platform}}{{else if .HasMultiplePlatforms}}{{T "Web.TitleNoPlatform"}}{{else}}{{T "Main.Replays"}}{{end}}</title>
     <link rel="stylesheet" type="text/css" href="/static/css/styles.css">
     <script type="text/javascript">
         let ws;
         let currentSession = "{{.SelectedSession}}";
         let reloadPending = false;
+        // {0} is the session
+        const currentSessionText = {{T "Web.CurrentSession"}};
+        const noActiveSessionText = {{T "Web.NoActiveSession"}};
 
         function navigateToSession(session) {
             const url = new URL(window.location.href);
@@ -56,7 +59,7 @@
             
             // Update the current session display
             if (sessionSpan) {
-                sessionSpan.textContent = session ? `Current Session: ${session}` : 'No active session. Session will be updated on next clock start.';
+                sessionSpan.textContent = session ? currentSessionText.replace('{0}', () => session) : noActiveSessionText;
             }
             
             // Update dropdown selection if it exists and matches a session
@@ -72,7 +75,8 @@
         }
 
         function updateSessionAndStatus(msg) {
-            updateStatusMessage(msg.text, msg.code);
+            // msg.text is in English and is compared below; msg.label is for display
+            updateStatusMessage(msg.label || msg.text, msg.code);
             
             // If this is a recording start message
             if (msg.code === 1 && msg.text.includes("Recording:") && msg.session) {
@@ -129,34 +133,34 @@
         <button type="submit" title="{{.AccessMessage}}" aria-label="{{.SignOutLabel}} ({{.AccessMessage}})">{{.SignOutLabel}}</button>
     </form>
     {{end}}
-    <h1>Replays{{if and .HasMultiplePlatforms .Platform}} - Platform {{.Platform}}{{else if .HasMultiplePlatforms}} - No Platform Selected{{end}}</h1>
+    <h1>{{if and .HasMultiplePlatforms .Platform}}{{T "Web.TitlePlatform" .Platform}}{{else if .HasMultiplePlatforms}}{{T "Web.TitleNoPlatform"}}{{else}}{{T "Main.Replays"}}{{end}}</h1>
     
     {{if .NoSessions}}
-        <div class="no-sessions">No recorded sessions</div>
+        <div class="no-sessions">{{T "Web.NoSessions"}}</div>
     {{else}}
         <div class="session-info">
-            <div class="current-session">{{if .ActiveSession}}Current Session: {{.ActiveSession}}{{else}}No active session. Active session will switch on next clock start.{{end}}</div>
+            <div class="current-session">{{if .ActiveSession}}{{T "Web.CurrentSession" .ActiveSession}}{{else}}{{T "Web.NoActiveSession"}}{{end}}</div>
             <div class="session-selector-container">
-                <label for="session-select">List Videos from Session:</label>
+                <label for="session-select">{{T "Web.VideosFromSession"}}</label>
                 <select id="session-select" class="session-selector" onchange="window.location.href='/?session=' + this.value + '&sortBy={{if .SortByAthlete}}athlete&timeOrder=asc{{else}}time{{end}}&showAll={{if .ShowAll}}true{{else}}false{{end}}'">
-                    <option value="" disabled {{if not .SelectedSession}}selected{{end}}>Select Session</option>
+                    <option value="" disabled {{if not .SelectedSession}}selected{{end}}>{{T "Web.SelectSession"}}</option>
                     {{range .Sessions}}
                         <option value="{{.}}" {{if eq . $.SelectedSession}}selected{{end}}>{{.}}</option>
                     {{end}}
                 </select>
                 
-                <label for="sort-select" style="margin-left: 20px;">Sort by:</label>
+                <label for="sort-select" style="margin-left: 20px;">{{T "Web.SortBy"}}</label>
                 <select id="sort-select" class="sort-selector" onchange="window.location.href='/?session={{.SelectedSession}}&sortBy=' + this.value + (this.value === 'athlete' ? '&timeOrder=asc' : '') + '&showAll={{if .ShowAll}}true{{else}}false{{end}}'">
-                    <option value="time" {{if not .SortByAthlete}}selected{{end}}>Time</option>
-                    <option value="athlete" {{if .SortByAthlete}}selected{{end}}>Athlete</option>
+                    <option value="time" {{if not .SortByAthlete}}selected{{end}}>{{T "Web.Time"}}</option>
+                    <option value="athlete" {{if .SortByAthlete}}selected{{end}}>{{T "Web.Athlete"}}</option>
                 </select>
                 
                 {{if gt .TotalCount 20}}
                     <span style="margin-left: 20px;">
                         {{if .ShowAll}}
-                            <a href="/?session={{.SelectedSession}}&sortBy={{if .SortByAthlete}}athlete&timeOrder=asc{{else}}time{{end}}&showAll=false">Show Recent</a>
+                            <a href="/?session={{.SelectedSession}}&sortBy={{if .SortByAthlete}}athlete&timeOrder=asc{{else}}time{{end}}&showAll=false">{{T "Web.ShowRecent"}}</a>
                         {{else}}
-                            <a href="/?session={{.SelectedSession}}&sortBy={{if .SortByAthlete}}athlete&timeOrder=asc{{else}}time{{end}}&showAll=true">Show All ({{.TotalCount}} videos)</a>
+                            <a href="/?session={{.SelectedSession}}&sortBy={{if .SortByAthlete}}athlete&timeOrder=asc{{else}}time{{end}}&showAll=true">{{T "Web.ShowAll" .TotalCount}}</a>
                         {{end}}
                     </span>
                 {{end}}

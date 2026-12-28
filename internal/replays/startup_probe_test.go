@@ -27,7 +27,7 @@ func TestRunFakeReplayProbeReportsFailedCameras(t *testing.T) {
 	}
 
 	missing := runFakeReplayProbe(context.Background(), cameras)
-	expected := "camera 2 (port 9002)"
+	expected := "Camera 2 (port 9002)"
 	if len(missing) != 1 || missing[0] != expected {
 		t.Fatalf("expected only %q missing, got %#v", expected, missing)
 	}
@@ -65,14 +65,14 @@ func TestApplyStartupScanResultShowsCameraSuccessBeforeOwlcmsFinishes(t *testing
 		"Testing Cameras Module streams...",
 	}
 
-	combined := applyStartupScanResult(messages, startupScanResult{order: 2, text: startupCameraProbeSuccessText})
+	combined := applyStartupScanResult(messages, startupScanResult{order: 2, text: "Cameras Module streams: replay sampling test completed."})
 
 	expected := "Unicast mode: listening on 0.0.0.0.\nReplay receiver: localhost (127.0.0.1).\nScanning for owlcms server...\nCameras Module streams: replay sampling test completed."
 	if combined != expected {
 		t.Fatalf("unexpected incremental startup messages:\nexpected: %q\nactual:   %q", expected, combined)
 	}
 
-	if messages[2] != startupCameraProbeSuccessText {
+	if messages[2] != "Cameras Module streams: replay sampling test completed." {
 		t.Fatalf("expected camera scan message to be updated in place, got %q", messages[2])
 	}
 }

@@ -2,6 +2,7 @@ package replays
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -12,7 +13,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/owlcms/video/internal/access"
@@ -20,6 +20,7 @@ import (
 	"github.com/owlcms/video/internal/config/cameras"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
 	"github.com/owlcms/video/internal/httpServer"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/iputils"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/monitor"
@@ -88,13 +89,13 @@ func Shutdown() {
 func showOwlCMSServerAddress(cfg *replayscfg.Config, window fyne.Window) {
 	var message string
 	if cfg.OwlCMS == "" {
-		message = "No server located."
+		message = i18n.T("Server.NotLocated")
 	} else {
-		message = fmt.Sprintf("Current owlcms Server Address:\n%s", cfg.OwlCMS)
+		message = i18n.T("Server.Current", cfg.OwlCMS)
 	}
 
 	entry := widget.NewEntry()
-	entry.SetPlaceHolder("Enter new server address")
+	entry.SetPlaceHolder(i18n.T("Server.EnterNew"))
 
 	updateFunc := func() {
 		newAddress := entry.Text
@@ -102,7 +103,7 @@ func showOwlCMSServerAddress(cfg *replayscfg.Config, window fyne.Window) {
 			if !applyServerAddress(cfg, window, newAddress) {
 				return
 			}
-			dialog.ShowInformation("Success", "owlcms server address updated.", window)
+			dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Server.Updated"), window)
 		}
 	}
 
@@ -113,7 +114,7 @@ func showOwlCMSServerAddress(cfg *replayscfg.Config, window fyne.Window) {
 		nil,
 		nil,
 		nil,
-		widget.NewButton("Update", updateFunc),
+		widget.NewButton(i18n.T("Common.Update"), updateFunc),
 		entry,
 	)
 
@@ -121,7 +122,7 @@ func showOwlCMSServerAddress(cfg *replayscfg.Config, window fyne.Window) {
 		widget.NewLabel(message),
 		form,
 	)
-	dialog := dialog.NewCustom("OwlCMS Server Address", "Close", content, window)
+	dialog := dialog.NewCustom(i18n.T("Server.Address"), i18n.T("Common.Close"), content, window)
 	dialog.Resize(fyne.NewSize(400, 0))
 	dialog.Show()
 }
@@ -130,12 +131,12 @@ func showRemoteCamerasImportDialog(cfg *replayscfg.Config, window fyne.Window) {
 	serverAddress := widget.NewEntry()
 	serverAddress.SetPlaceHolder(fmt.Sprintf("192.168.1.10:%d", defaultVideoHTTPPort))
 	content := container.NewVBox(
-		widget.NewLabel("Cameras machine address"),
+		widget.NewLabel(i18n.T("Import.Address")),
 		serverAddress,
-		widget.NewLabel(fmt.Sprintf("Port %d is used when no port is given.\nThe Cameras machine must send its streams to this machine.", defaultVideoHTTPPort)),
+		widget.NewLabel(i18n.T("Import.Port", defaultVideoHTTPPort)),
 	)
 
-	dialog.NewCustomConfirm("Use Streams from Cameras Server", "Fetch and Use", "Cancel", content,
+	dialog.NewCustomConfirm(i18n.T("Import.Title"), i18n.T("Import.Fetch"), i18n.T("Common.Cancel"), content,
 		func(use bool) {
 			if !use {
 				return
@@ -145,15 +146,15 @@ func showRemoteCamerasImportDialog(cfg *replayscfg.Config, window fyne.Window) {
 			go func() {
 				preview, err := loadRemoteCamerasImportPreview(address)
 				if err == nil && len(preview.OrderedStreams) == 0 {
-					err = fmt.Errorf("the Cameras server has no enabled streams")
+					err = i18n.Error("Import.NoStreams")
 				}
 				if err == nil && !preview.CompatibilityAllowed {
-					err = fmt.Errorf("%s", preview.CompatibilityMessage)
+					err = errors.New(preview.CompatibilityMessage)
 				}
 
 				fyne.Do(func() {
 					if err != nil {
-						dialog.ShowError(fmt.Errorf("load Cameras server configuration: %w", err), window)
+						dialog.ShowError(i18n.Localized(err), window)
 						return
 					}
 					showCameraSelectionDialog(cfg, preview, address, window)
@@ -184,15 +185,15 @@ func showSelectCamerasDialog(cfg *replayscfg.Config, window fyne.Window) {
 
 		fyne.Do(func() {
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("load available Cameras: %w", err), window)
+				dialog.ShowError(i18n.Localized(err), window)
 				return
 			}
 			if len(preview.OrderedStreams) == 0 {
-				dialog.ShowInformation("No Cameras", "The selected Cameras source has no enabled streams.", window)
+				dialog.ShowInformation(i18n.T("Select.Title"), i18n.T("Import.NoStreams"), window)
 				return
 			}
 			if sourceServer != "" && !preview.CompatibilityAllowed {
-				dialog.ShowError(fmt.Errorf("load available Cameras: %s", preview.CompatibilityMessage), window)
+				dialog.ShowError(errors.New(preview.CompatibilityMessage), window)
 				return
 			}
 			showCameraSelectionDialog(cfg, preview, sourceServer, window)
@@ -204,7 +205,7 @@ func showCameraSelectionDialog(cfg *replayscfg.Config, preview *localCamerasImpo
 	selected, available := selectedCamerasFirst(preview, cfg.Multicast)
 	optionByLabel := make(map[string]localCamerasStream, len(preview.OrderedStreams))
 	formatOption := func(stream localCamerasStream) string {
-		return fmt.Sprintf("%s  %s [%s]  port %d", formatPreviewShortID(stream.ShortID), stream.Name, stream.Kind, stream.OutputPort)
+		return i18n.T("Select.Option", formatPreviewShortID(stream.ShortID), stream.Name, stream.Kind, stream.OutputPort)
 	}
 	options := make([]string, 0, len(preview.OrderedStreams))
 	for _, stream := range append(append([]localCamerasStream{}, selected...), available...) {
@@ -217,22 +218,22 @@ func showCameraSelectionDialog(cfg *replayscfg.Config, preview *localCamerasImpo
 	formItems := make([]*widget.FormItem, 0, maxImportedCameraStreams)
 	for index := range selectors {
 		selector := widget.NewSelect(options, nil)
-		selector.PlaceHolder = "Not selected"
+		selector.PlaceHolder = i18n.T("Select.NotSelected")
 		if index < len(selected) {
 			selector.SetSelected(formatOption(selected[index]))
 		}
 		selectors[index] = selector
 		selectorContainer := container.NewGridWrap(fyne.NewSize(360, selector.MinSize().Height), selector)
 		clearButton := widget.NewButtonWithIcon("", theme.ContentClearIcon(), selector.ClearSelected)
-		formItems = append(formItems, widget.NewFormItem(fmt.Sprintf("Camera %d", index+1), container.NewBorder(nil, nil, nil, clearButton, selectorContainer)))
+		formItems = append(formItems, widget.NewFormItem(i18n.T("Common.Camera", index+1), container.NewBorder(nil, nil, nil, clearButton, selectorContainer)))
 	}
 
 	content := container.NewVBox(
-		widget.NewLabel("Selected cameras and replay order"),
+		widget.NewLabel(i18n.T("Select.Order")),
 		widget.NewForm(formItems...),
 	)
 
-	dialog.NewCustomConfirm("Select Cameras", "Save", "Cancel", content, func(save bool) {
+	dialog.NewCustomConfirm(i18n.T("Select.Title"), i18n.T("Common.Save"), i18n.T("Common.Cancel"), content, func(save bool) {
 		if !save {
 			return
 		}
@@ -244,23 +245,23 @@ func showCameraSelectionDialog(cfg *replayscfg.Config, preview *localCamerasImpo
 			}
 			stream := optionByLabel[selector.Selected]
 			if _, duplicate := selectedPorts[stream.OutputPort]; duplicate {
-				dialog.ShowError(fmt.Errorf("a camera can only be selected once"), window)
+				dialog.ShowError(errors.New(i18n.T("Select.Once")), window)
 				return
 			}
 			selectedPorts[stream.OutputPort] = struct{}{}
 			newSelection = append(newSelection, stream)
 		}
 		if len(newSelection) == 0 {
-			dialog.ShowError(fmt.Errorf("select at least one camera"), window)
+			dialog.ShowError(errors.New(i18n.T("Select.AtLeastOne")), window)
 			return
 		}
 		if err := applyLocalCamerasImport(cfg, preview, newSelection, moduleConfigPath); err != nil {
-			dialog.ShowError(fmt.Errorf("save selected cameras: %w", err), window)
+			dialog.ShowError(errors.New(i18n.T("Common.SaveFailed", err)), window)
 			return
 		}
 		if sourceServer != "" {
 			if err := replayscfg.UpdateCamerasServer(moduleConfigPath, sourceServer); err != nil {
-				dialog.ShowError(fmt.Errorf("save Cameras server: %w", err), window)
+				dialog.ShowError(errors.New(i18n.T("Common.SaveFailed", err)), window)
 				return
 			}
 			cfg.CamerasServer = sourceServer
@@ -270,7 +271,7 @@ func showCameraSelectionDialog(cfg *replayscfg.Config, preview *localCamerasImpo
 		if err := recording.EnsureCompatibleFFmpegForRecording(cfg.Cameras); err != nil {
 			logging.WarningLogger.Printf("Warning: failed to switch to compatible ffmpeg for recording: %v", err)
 		}
-		dialog.ShowInformation("Success", "Selected cameras saved.", window)
+		dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Select.Saved"), window)
 	}, window).Show()
 }
 
@@ -283,7 +284,7 @@ func showPlatformSelection(cfg *replayscfg.Config, window fyne.Window) {
 	if len(platforms) == 0 {
 		// Check if we have a server connection before trying to request platforms
 		if cfg.OwlCMS == "" {
-			dialog.ShowInformation("No Server Connection", "Please configure the owlcms server address first.", window)
+			dialog.ShowInformation(i18n.T("Platform.Title"), i18n.T("Platform.NoServer"), window)
 			return
 		}
 
@@ -295,13 +296,13 @@ func showPlatformSelection(cfg *replayscfg.Config, window fyne.Window) {
 		case platforms = <-monitor.PlatformListChan:
 			// got platforms
 		case <-time.After(2 * time.Second):
-			dialog.ShowInformation("Not Available", "No response from owlcms server. Please check server connection.", window)
+			dialog.ShowInformation(i18n.T("Platform.Title"), i18n.T("Platform.NoResponse"), window)
 			return
 		}
 	}
 
 	if len(platforms) == 0 {
-		dialog.ShowInformation("No Platforms", "No platforms configured on owlcms server", window)
+		dialog.ShowInformation(i18n.T("Platform.Title"), i18n.T("Platform.NoneConfigured"), window)
 		return
 	}
 
@@ -315,17 +316,17 @@ func showPlatformSelection(cfg *replayscfg.Config, window fyne.Window) {
 	}
 
 	content := container.NewVBox(
-		widget.NewLabel("Select Platform:"),
+		widget.NewLabel(i18n.T("Platform.Label")),
 		combo,
 	)
 
-	dialog := dialog.NewCustomConfirm("Platform Selection", "Update", "Cancel", content,
+	dialog := dialog.NewCustomConfirm(i18n.T("Platform.Title"), i18n.T("Common.Update"), i18n.T("Common.Cancel"), content,
 		func(update bool) {
 			if update && combo.Selected != "" {
 				if !applyPlatform(cfg, window, combo.Selected) {
 					return
 				}
-				dialog.ShowInformation("Success", "Platform updated.", window)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Platform.Updated"), window)
 			}
 		}, window)
 	dialog.Resize(fyne.NewSize(300, 0))
@@ -333,12 +334,12 @@ func showPlatformSelection(cfg *replayscfg.Config, window fyne.Window) {
 }
 
 func updateTitle() {
-	cfg := replayscfg.GetCurrentConfig()
-	platform := cfg.Platform
+	platform := replayscfg.GetCurrentConfig().Platform
 	if platform == "" {
-		platform = "No Platform Selected"
+		titleLabel.SetText(i18n.T("Replays.TitleNoPlatform"))
+		return
 	}
-	titleLabel.SetText(fmt.Sprintf("OWLCMS Jury Replays - Platform %s", platform))
+	titleLabel.SetText(i18n.T("Replays.TitlePlatform", platform))
 }
 
 // isUnicastIP reports whether ip is a unicast listen address (0.0.0.0 or a
@@ -357,7 +358,7 @@ func localMulticastMismatchNote(cfg *replayscfg.Config) string {
 	// If replays is configured for unicast listening, show an informational note
 	if isUnicastIP(replaysIP) {
 		logging.InfoLogger.Printf("Replays is in unicast mode (listening on %s)", replaysIP)
-		return fmt.Sprintf("Unicast mode: listening on %s.\nReplay receiver: localhost (%s).", replaysIP, cameras.PreviewLoopbackAddress)
+		return i18n.T("Startup.Unicast", replaysIP, cameras.PreviewLoopbackAddress)
 	}
 
 	camerasCfg, camerasConfigPath, err := loadStartupCamerasConfigForComparison()
@@ -376,7 +377,7 @@ func localMulticastMismatchNote(cfg *replayscfg.Config) string {
 	}
 
 	logging.WarningLogger.Printf("Replays multicast IP (%s) differs from Cameras multicast IP (%s)", replaysIP, camerasIP)
-	return fmt.Sprintf("Warning: local Cameras Module multicast IP is %s, Replays is %s. This is OK when the Cameras Module runs on another machine.", camerasIP, replaysIP)
+	return i18n.T("Startup.MulticastDiffers", camerasIP, replaysIP)
 }
 
 func loadStartupCamerasConfigForComparison() (*cameras.Config, string, error) {
@@ -492,25 +493,24 @@ func BuildUI(window fyne.Window) *UI {
 	titleLabel = widget.NewLabel("")
 	titleLabel.TextStyle = fyne.TextStyle{Bold: true}
 	updateTitle()
-	selectCamerasButton := widget.NewButton("Select Cameras", func() {
+	selectCamerasButton := widget.NewButton(i18n.T("Select.Title"), func() {
 		showSelectCamerasDialog(cfg, window)
 	})
 	selectCamerasButton.Importance = widget.HighImportance
 
 	var initialStatus string
 	if err := cfg.ValidateCamera(); err != nil {
-		initialStatus = "Error: " + err.Error()
+		initialStatus = i18n.T("Common.Error", err)
 	}
 
-	restartButton := widget.NewButton("Restart Replays", nil) // action set below
-	restartButton.Importance = widget.HighImportance          // same colour as Restart Streams
+	restartButton := widget.NewButton(i18n.T("Replays.Restart"), nil) // action set below
+	restartButton.Importance = widget.HighImportance                  // same colour as Restart Streams
 	topContainer := container.NewVBox(titleLabel, container.NewHBox(selectCamerasButton, newConnectionRow(cfg, window), restartButton))
 
 	statusLabel := widget.NewLabel(initialStatus)
 	statusLabel.Wrapping = fyne.TextWrapWord
-	if strings.HasPrefix(initialStatus, "Error:") {
-		statusLabel.TextStyle = fyne.TextStyle{Bold: true}
-	} else if initialStatus == "" {
+	statusLabel.TextStyle = fyne.TextStyle{Bold: true}
+	if initialStatus == "" {
 		statusLabel.Hide()
 	}
 	startupMessages := widget.NewLabel("")
@@ -520,7 +520,7 @@ func BuildUI(window fyne.Window) *UI {
 	host := iputils.PreferredHost()
 	urlStr := fmt.Sprintf("http://%s:%d", host, cfg.Port)
 	parsedURL, _ := url.Parse(urlStr)
-	replaysListLabel := widget.NewLabel("Open replay list in browser:")
+	replaysListLabel := widget.NewLabel(i18n.T("Replays.OpenList"))
 	hyperlink := widget.NewHyperlink(urlStr, parsedURL)
 	var accessRow fyne.CanvasObject = widget.NewLabel("")
 	if viewerAccess != nil {
@@ -544,31 +544,31 @@ func BuildUI(window fyne.Window) *UI {
 	)
 	content := container.NewPadded(upperContent)
 
-	remoteCamerasItem := fyne.NewMenuItem("Use Streams from Cameras Server", func() {
+	remoteCamerasItem := fyne.NewMenuItem(i18n.T("Import.Title"), func() {
 		showRemoteCamerasImportDialog(cfg, window)
 	})
 	remoteCamerasItem.Disabled = camerasAvailable
 	replaysMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem(lang.Localize("Access Tokens..."), func() {
+		fyne.NewMenuItem(i18n.T("Access.Menu"), func() {
 			if viewerAccess != nil {
 				showAccessDialog(window, cfg, viewerAccess)
 			}
 		}),
-		fyne.NewMenuItem("Open Replays Directory", func() {
+		fyne.NewMenuItem(i18n.T("Replays.OpenDirectory"), func() {
 			if err := opendir.Open(cfg.VideoDir); err != nil {
-				dialog.ShowError(fmt.Errorf("open replays directory: %w", err), window)
+				dialog.ShowError(err, window)
 			}
 		}),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Select Cameras", func() {
+		fyne.NewMenuItem(i18n.T("Select.Title"), func() {
 			showSelectCamerasDialog(cfg, window)
 		}),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Platform Selection", func() {
+		fyne.NewMenuItem(i18n.T("Platform.Title"), func() {
 			showPlatformSelection(cfg, window)
 			updateTitle() // Update title after platform selection
 		}),
-		fyne.NewMenuItem("owlcms Server Address", func() {
+		fyne.NewMenuItem(i18n.T("Server.Address"), func() {
 			showOwlCMSServerAddress(cfg, window)
 		}),
 		fyne.NewMenuItemSeparator(),
@@ -592,13 +592,12 @@ func BuildUI(window fyne.Window) *UI {
 				hideTimer.Stop()
 			}
 
-			// Skip showing "Reloading..." in the Fyne window
+			// The web pages reload at this point; there is nothing to say here.
+			text := msg.Label
 			if msg.Text == "Reloading..." {
-				msg.Text = "Ready"
+				text = i18n.T("Replays.Ready")
 			}
-
-			text := msg.Text
-			isError := strings.HasPrefix(text, "Error:")
+			isError := strings.HasPrefix(msg.Text, "Error:")
 			fyne.Do(func() {
 				setStatusLabelText(statusLabel, text, isError)
 			})
@@ -606,7 +605,7 @@ func BuildUI(window fyne.Window) *UI {
 			if msg.Code == httpServer.Ready {
 				hideTimer = time.AfterFunc(10*time.Second, func() {
 					fyne.Do(func() {
-						setStatusLabelText(statusLabel, "Ready", false)
+						setStatusLabelText(statusLabel, i18n.T("Replays.Ready"), false)
 					})
 				})
 			}
@@ -636,10 +635,10 @@ func BuildUI(window fyne.Window) *UI {
 	restartButton.OnTapped = restart
 	replaysMenuItems = append(replaysMenuItems,
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Restart Replays", restart),
+		fyne.NewMenuItem(i18n.T("Replays.Restart"), restart),
 	)
 	menus = []*fyne.Menu{
-		fyne.NewMenu("Replays", replaysMenuItems...),
+		fyne.NewMenu(i18n.T("Main.Replays"), replaysMenuItems...),
 	}
 
 	setCamerasAvailable := func(available bool) {

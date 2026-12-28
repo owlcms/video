@@ -1,93 +1,88 @@
 package cameras
 
 import (
-	_ "embed"
-	"encoding/json"
-	"fmt"
 	"strings"
 	"unicode"
 
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/recording"
 )
 
-type detectionProgressTemplate struct {
-	Stage         string `json:"stage"`
-	Detail        string `json:"detail,omitempty"`
-	StatusKey     string `json:"statusKey,omitempty"`
-	StatusMessage string `json:"statusMessage,omitempty"`
-	ReplaceStatus bool   `json:"replaceStatus,omitempty"`
-	HasError      bool   `json:"hasError,omitempty"`
-}
-
-type detectionProgressUI struct {
-	InitialStage                string `json:"initialStage"`
-	CloseButtonLabel            string `json:"closeButtonLabel"`
-	CurrentStageLabel           string `json:"currentStageLabel"`
-	CurrentActivityLabel        string `json:"currentActivityLabel"`
-	SourceStatusLabel           string `json:"sourceStatusLabel"`
-	FailureStatusLabel          string `json:"failureStatusLabel"`
-	DetectingSourcesTitle       string `json:"detectingSourcesTitle"`
-	RescanningSourcesTitle      string `json:"rescanningSourcesTitle"`
-	DetectingSourcesStatus      string `json:"detectingSourcesStatus"`
-	RescanButtonLabel           string `json:"rescanButtonLabel"`
-	RescanningSourcesStatus     string `json:"rescanningSourcesStatus"`
-	RescanFailed                string `json:"rescanFailed"`
-	RescanCompletedWithErrors   string `json:"rescanCompletedWithErrors"`
-	RescanCompleted             string `json:"rescanCompleted"`
-	DetectionCompletedWithErrors string `json:"detectionCompletedWithErrors"`
-}
-
-//go:embed detection_progress_texts.json
-var detectionProgressTemplatesJSON []byte
-
-//go:embed detection_progress_ui.json
-var detectionProgressUIJSON []byte
-
-var detectionProgressTemplates = mustParseDetectionProgressTemplates()
-var detectionProgressUIStrings = mustParseDetectionProgressUI()
-
-func mustParseDetectionProgressTemplates() map[string]detectionProgressTemplate {
-	var templates map[string]detectionProgressTemplate
-	if err := json.Unmarshal(detectionProgressTemplatesJSON, &templates); err != nil {
-		panic(fmt.Sprintf("invalid detection progress templates: %v", err))
-	}
-	return templates
-}
-
-func mustParseDetectionProgressUI() detectionProgressUI {
-	var ui detectionProgressUI
-	if err := json.Unmarshal(detectionProgressUIJSON, &ui); err != nil {
-		panic(fmt.Sprintf("invalid detection progress UI strings: %v", err))
-	}
-	return ui
-}
-
-func renderDetectionProgressText(templateText, payload string) string {
-	name, detail := recording.ProgressPayloadParts(payload)
-	if detail == "" {
-		templateText = strings.ReplaceAll(templateText, ": {detail}", "")
-	}
-	rendered := strings.ReplaceAll(templateText, "{payload}", payload)
-	rendered = strings.ReplaceAll(rendered, "{name}", name)
-	rendered = strings.ReplaceAll(rendered, "{detail}", detail)
-	return rendered
-}
-
+// detectionProgressUpdateForTag gives the texts to show for a progress message.
+// The payload is the name of a source or of an encoder, sometimes followed by a
+// detail.
 func detectionProgressUpdateForTag(tag, payload string) (detectionProgressUpdate, bool) {
-	template, ok := detectionProgressTemplates[tag]
-	if !ok {
+	name, detail := recording.ProgressPayloadParts(payload)
+	nameAndDetail := name
+	if detail != "" {
+		nameAndDetail += ": " + detail
+	}
+
+	scanning := detectionProgressUpdate{stage: i18n.T("Progress.Scanning")}
+	verifying := detectionProgressUpdate{stage: i18n.T("Progress.Verifying")}
+	starting := detectionProgressUpdate{stage: i18n.T("Progress.StartingStreams")}
+
+	switch tag {
+	case recording.ProgPreparing:
+		return scanning.withDetail(i18n.T("Progress.Preparing")), true
+	case recording.ProgLocalSource, recording.ProgRTSPSource:
+		return scanning.withDetail(i18n.T("Progress.CheckingSource", payload)).withStatus(payload, "... "+payload), true
+	case recording.ProgEncoder:
+		return scanning.withDetail(i18n.T("Progress.CheckingEncoder", payload)), true
+	case recording.ProgEncoderUnconfigured:
+		return scanning.withDetail(detail+": "+name).withStatus("encoderConfig:"+name, "- "+nameAndDetail), true
+	case recording.ProgListing:
+		return scanning.withDetail(i18n.T("Progress.Listing", payload)), true
+	case recording.ProgHwMsg, recording.ProgCheckingEncoders:
+		return scanning.withDetail(i18n.T("Progress.CheckingHardware")), true
+	case recording.ProgDetectedSource:
+		return scanning.withDetail(i18n.T("Progress.Detected", payload)).withStatus(payload, "... "+payload), true
+	case recording.ProgSkippedSource:
+		return scanning.withDetail(i18n.T("Progress.Skipped", payload)).withStatus(payload, "- "+payload), true
+	case recording.ProgCheckingRTSP:
+		return scanning.withDetail(i18n.T("Progress.CheckingRTSP")), true
+	case recording.ProgCheckingLocal:
+		return scanning.withDetail(i18n.T("Progress.CheckingLocal")), true
+	case recording.ProgInventoryReady:
+		return scanning.withDetail(i18n.T("Progress.ScanComplete")), true
+	case recording.ProgError:
+		return scanning.withDetail(payload).withStatus("error:"+payload, "X "+payload).asError(), true
+	case recording.ProgStreamsAll:
+		return verifying.withDetail(i18n.T("Progress.StreamCount", payload)), true
+	case recording.ProgStreamPrep:
+		return verifying.withDetail(i18n.T("Progress.PreparingStream", payload)).withStatus(payload, "... "+payload), true
+	case recording.ProgStreamTest:
+		return verifying.withDetail(i18n.T("Progress.TestingStream", payload)).withStatus(payload, "... "+payload), true
+	case recording.ProgValidatePassed:
+		return verifying.withDetail(i18n.T("Progress.Validated", payload)).withStatus(payload, "✓ "+payload), true
+	case recording.ProgValidateFailed:
+		return verifying.withDetail(i18n.T("Progress.Diagnosing", nameAndDetail)).withStatus(name, "X "+nameAndDetail).asError(), true
+	case recording.ProgStreamStart:
+		return starting.withDetail(i18n.T("Cameras.Starting", payload)).withStatus(payload, "✓ "+payload), true
+	case recording.ProgStreamFailed:
+		return starting.withDetail(i18n.T("Progress.StartupFailed", nameAndDetail)).asError(), true
+	default:
 		return detectionProgressUpdate{}, false
 	}
+}
 
-	return detectionProgressUpdate{
-		stage:          renderDetectionProgressText(template.Stage, payload),
-		detail:         renderDetectionProgressText(template.Detail, payload),
-		statusKey:      renderDetectionProgressText(template.StatusKey, payload),
-		statusMessage:  renderDetectionProgressText(template.StatusMessage, payload),
-		replaceStatus:  template.ReplaceStatus,
-		hasError:       template.HasError,
-		statusHasError: template.HasError,
-	}, true
+func (u detectionProgressUpdate) withDetail(detail string) detectionProgressUpdate {
+	u.detail = detail
+	return u
+}
+
+// withStatus sets the line of a source in the list of the dialog. The next
+// message with the same key replaces it.
+func (u detectionProgressUpdate) withStatus(key, message string) detectionProgressUpdate {
+	u.statusKey = key
+	u.statusMessage = message
+	return u
+}
+
+func (u detectionProgressUpdate) asError() detectionProgressUpdate {
+	u.hasError = true
+	u.statusHasError = true
+	return u
 }
 
 func renderProgressActionText(message string) string {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/owlcms/video/internal/config"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 )
 
@@ -117,7 +118,7 @@ func GetCurrentConfig() *Config {
 // ValidateCamera checks if camera configuration is correct for the platform.
 func (c *Config) ValidateCamera() error {
 	if len(c.Cameras) == 0 || c.Cameras[0].FfmpegCamera == "" {
-		return fmt.Errorf("camera not configured")
+		return i18n.Error("Replays.NoCamera")
 	}
 	return nil
 }

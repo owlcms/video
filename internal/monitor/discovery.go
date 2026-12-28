@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 )
 
@@ -30,7 +31,7 @@ func DiscoverBroker() (string, error) {
 		return scanNetworkForBroker(ipNet)
 	}
 
-	return "", fmt.Errorf("network too large to scan")
+	return "", i18n.Error("Discovery.NetworkTooLarge")
 }
 
 // getLocalIPAndNetmask returns the non-loopback local IP and netmask of the host
@@ -50,7 +51,7 @@ func getLocalIPAndNetmask() (net.IP, *net.IPNet, error) {
 			}
 		}
 	}
-	return nil, nil, fmt.Errorf("no valid IP address found")
+	return nil, nil, i18n.Error("Discovery.NoAddress")
 }
 
 // isLinkLocal checks if an IP address is a link-local address (169.254.x.x)
@@ -71,7 +72,7 @@ func scanNetworkForBroker(ipNet *net.IPNet) (string, error) {
 			return ip.String(), nil
 		}
 	}
-	return "", fmt.Errorf("MQTT broker not found on the network")
+	return "", i18n.Error("Discovery.NotFound")
 }
 
 // inc increments an IP address

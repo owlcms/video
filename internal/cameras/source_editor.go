@@ -3,7 +3,6 @@ package cameras
 import (
 	"crypto/sha1"
 	"encoding/hex"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,31 +12,56 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	camerascfg "github.com/owlcms/video/internal/config/cameras"
+	"github.com/owlcms/video/internal/i18n"
 )
 
-const (
-	usbEnabledWidth  = 100
-	usbIdentityWidth = 220
-	usbNameWidth     = 260
-	usbShortIDWidth  = 80
-	usbCopyURLWidth  = 50
-	usbPortWidth     = 80
-	usbFormatWidth   = 110
-	usbProbeWidth    = 80
-	usbRestartWidth  = 80
-	usbRemoveWidth   = 80
+// columnWidths are the widths of the columns of a table of sources. The header
+// and every row use the same ones.
+type columnWidths struct {
+	enabled, shortID, copyURL, name, identity, url, port, format, transport, restart, probe, remove float32
+}
 
-	rtspEnabledWidth   = 100
-	rtspNameWidth      = 260
-	rtspShortIDWidth   = 90
-	rtspCopyURLWidth   = 50
-	rtspURLWidth       = 350
-	rtspPortWidth      = 90
-	rtspTransportWidth = 100
-	rtspRestartWidth   = 80
-	rtspProbeWidth     = 80
-	rtspRemoveWidth    = 80
-)
+func usbColumnWidths() columnWidths {
+	widths := columnWidths{
+		enabled: 100, shortID: 80, copyURL: 50, name: 260, identity: 220, port: 80, format: 110,
+		restart: 80, probe: 80, remove: 80,
+	}
+	widths.fitTexts()
+	return widths
+}
+
+func rtspColumnWidths() columnWidths {
+	widths := columnWidths{
+		enabled: 100, shortID: 90, copyURL: 50, name: 260, url: 350, port: 90, transport: 100,
+		restart: 80, probe: 80, remove: 80,
+	}
+	// the check has its own text in this table
+	widths.enabled = widthFor(widths.enabled, widget.NewCheck(i18n.T("Common.Enabled"), nil))
+	widths.fitTexts()
+	return widths
+}
+
+// fitTexts makes the columns wider when their texts need it: the initial widths
+// are for English.
+func (w *columnWidths) fitTexts() {
+	w.enabled = widthFor(w.enabled, widget.NewLabel(i18n.T("Common.Enabled")))
+	w.shortID = widthFor(w.shortID, widget.NewLabel(i18n.T("Cameras.ShortID")))
+	w.port = widthFor(w.port, widget.NewLabel(i18n.T("Common.Port")))
+	w.format = widthFor(w.format, widget.NewLabel(i18n.T("Cameras.Format")))
+	w.transport = widthFor(w.transport, widget.NewLabel(i18n.T("Cameras.Transport")))
+	w.restart = widthFor(w.restart, widget.NewButton(i18n.T("Common.Apply"), nil), widget.NewButton(i18n.T("Common.Add"), nil))
+	w.probe = widthFor(w.probe, widget.NewButton(i18n.T("Cameras.Probe"), nil))
+	w.remove = widthFor(w.remove, widget.NewButton(i18n.T("Common.Remove"), nil))
+}
+
+// widthFor returns the width that shows all the objects, or the minimum if it is
+// larger.
+func widthFor(minimum float32, objects ...fyne.CanvasObject) float32 {
+	for _, object := range objects {
+		minimum = fyne.Max(minimum, object.MinSize().Width)
+	}
+	return minimum
+}
 
 func fixedWidth(width float32, obj fyne.CanvasObject) fyne.CanvasObject {
 	return container.NewGridWrap(fyne.NewSize(width, obj.MinSize().Height), obj)
@@ -75,7 +99,7 @@ func applyRestartButtonStyle(button *widget.Button, highlighted bool) {
 		button.Importance = widget.MediumImportance
 	}
 	if button.Text == "" {
-		button.SetText("Apply")
+		button.SetText(i18n.T("Common.Apply"))
 	}
 	button.Refresh()
 }
@@ -200,7 +224,15 @@ func (r *usbSourceRow) hasPendingChanges() bool {
 		r.currentFormat() != r.storedFormat
 }
 
-func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restart func(), copyURL func(shortID string)) fyne.CanvasObject {
+// displayName is the name in the row, or the identity of the camera without one.
+func (r *usbSourceRow) displayName() string {
+	if name := strings.TrimSpace(r.nameEntry.Text); name != "" {
+		return name
+	}
+	return r.identity
+}
+
+func (r *usbSourceRow) object(widths columnWidths, probe func(), _ func() bool, remove func(), restart func(), copyURL func(shortID string)) fyne.CanvasObject {
 	r.nameEntry.onFocusLost = nil
 	r.nameEntry.OnSubmitted = nil
 	r.shortIDEntry.onFocusLost = nil
@@ -213,12 +245,12 @@ func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restar
 	r.formatSelect.OnChanged = func(_ string) {
 		r.markDirty()
 	}
-	probeBtn := widget.NewButton("Probe", func() {
+	probeBtn := widget.NewButton(i18n.T("Cameras.Probe"), func() {
 		if probe != nil {
 			probe()
 		}
 	})
-	restartBtn := widget.NewButton("Apply", func() {
+	restartBtn := widget.NewButton(i18n.T("Common.Apply"), func() {
 		if restart != nil {
 			restart()
 		}
@@ -228,23 +260,23 @@ func (r *usbSourceRow) object(probe func(), _ func() bool, remove func(), restar
 	identity := newReadOnlyEntry(r.identity)
 	removeControl := fyne.CanvasObject(widget.NewLabel(""))
 	if !r.detected {
-		removeControl = widget.NewButton("Remove", func() {
+		removeControl = widget.NewButton(i18n.T("Common.Remove"), func() {
 			if remove != nil {
 				remove()
 			}
 		})
 	}
 	return container.NewHBox(
-		fixedWidth(usbEnabledWidth, r.enabledCheck),
-		fixedWidth(usbShortIDWidth, r.shortIDEntry),
-		fixedWidth(usbCopyURLWidth, widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copyURL(r.storedShortID) })),
-		fixedWidth(usbNameWidth, r.nameEntry),
-		fixedWidth(usbIdentityWidth, identity),
-		fixedWidth(usbPortWidth, r.portEntry),
-		fixedWidth(usbFormatWidth, r.formatSelect),
-		fixedWidth(usbRestartWidth, restartBtn),
-		fixedWidth(usbProbeWidth, probeBtn),
-		fixedWidth(usbRemoveWidth, removeControl),
+		fixedWidth(widths.enabled, r.enabledCheck),
+		fixedWidth(widths.shortID, r.shortIDEntry),
+		fixedWidth(widths.copyURL, widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copyURL(r.storedShortID) })),
+		fixedWidth(widths.name, r.nameEntry),
+		fixedWidth(widths.identity, identity),
+		fixedWidth(widths.port, r.portEntry),
+		fixedWidth(widths.format, r.formatSelect),
+		fixedWidth(widths.restart, restartBtn),
+		fixedWidth(widths.probe, probeBtn),
+		fixedWidth(widths.remove, removeControl),
 	)
 }
 
@@ -279,7 +311,7 @@ func claimShortID(owners map[string]string, shortID, name string) error {
 	}
 	key := strings.ToLower(shortID)
 	if owner, exists := owners[key]; exists {
-		return fmt.Errorf("duplicate short ID %s for %s and %s", shortID, owner, name)
+		return i18n.Error("Cameras.DuplicateShortID", shortID, owner, name)
 	}
 	owners[key] = name
 	return nil
@@ -293,7 +325,7 @@ func checkEditedShortID(entered, stored string) error {
 	if entered == "" || entered == strings.TrimSpace(stored) || validShortID(entered) {
 		return nil
 	}
-	return fmt.Errorf("short ID %q may only contain letters, digits, - and _", entered)
+	return i18n.Error("Cameras.InvalidShortID", entered)
 }
 
 func (r *usbSourceRow) assignment() (camerascfg.DeviceAssignment, error) {
@@ -354,7 +386,7 @@ type rtspSourceRow struct {
 }
 
 func newRTSPSourceRow(spec sourceSpec) *rtspSourceRow {
-	enabledCheck := widget.NewCheck("Enabled", nil)
+	enabledCheck := widget.NewCheck(i18n.T("Common.Enabled"), nil)
 	enabledCheck.SetChecked(spec.Enabled)
 	nameEntry := newPortTableEntry()
 	nameEntry.SetText(spec.Name)
@@ -405,24 +437,24 @@ func newBlankRTSPSourceRow() *rtspSourceRow {
 	return row
 }
 
-func (r *rtspSourceRow) object(add func(), _ func() bool, restart func(), probe func(), remove func(), copyURL func(shortID string)) fyne.CanvasObject {
+func (r *rtspSourceRow) object(widths columnWidths, add func(), _ func() bool, restart func(), probe func(), remove func(), copyURL func(shortID string)) fyne.CanvasObject {
 	if r.isAddRow {
-		addButton := widget.NewButton("Add", func() {
+		addButton := widget.NewButton(i18n.T("Common.Add"), func() {
 			if add != nil {
 				add()
 			}
 		})
 		return container.NewHBox(
-			fixedWidth(rtspEnabledWidth, r.enabledCheck),
-			fixedWidth(rtspShortIDWidth, r.shortIDEntry),
-			fixedWidth(rtspCopyURLWidth, widget.NewLabel("")),
-			fixedWidth(rtspNameWidth, r.nameEntry),
-			fixedWidth(rtspURLWidth, r.urlEntry),
-			fixedWidth(rtspPortWidth, r.portEntry),
-			fixedWidth(rtspTransportWidth, r.transportSelect),
-			fixedWidth(rtspRestartWidth, addButton),
-			fixedWidth(rtspProbeWidth, widget.NewLabel("")),
-			fixedWidth(rtspRemoveWidth, widget.NewLabel("")),
+			fixedWidth(widths.enabled, r.enabledCheck),
+			fixedWidth(widths.shortID, r.shortIDEntry),
+			fixedWidth(widths.copyURL, widget.NewLabel("")),
+			fixedWidth(widths.name, r.nameEntry),
+			fixedWidth(widths.url, r.urlEntry),
+			fixedWidth(widths.port, r.portEntry),
+			fixedWidth(widths.transport, r.transportSelect),
+			fixedWidth(widths.restart, addButton),
+			fixedWidth(widths.probe, widget.NewLabel("")),
+			fixedWidth(widths.remove, widget.NewLabel("")),
 		)
 	}
 
@@ -446,34 +478,34 @@ func (r *rtspSourceRow) object(add func(), _ func() bool, restart func(), probe 
 		}
 		r.markDirty()
 	}
-	probeButton := widget.NewButton("Probe", func() {
+	probeButton := widget.NewButton(i18n.T("Cameras.Probe"), func() {
 		if probe != nil {
 			probe()
 		}
 	})
-	restartButton := widget.NewButton("Apply", func() {
+	restartButton := widget.NewButton(i18n.T("Common.Apply"), func() {
 		if restart != nil {
 			restart()
 		}
 	})
 	r.restartBtn = restartButton
 	r.refreshRestartHighlight()
-	removeButton := widget.NewButton("Remove", func() {
+	removeButton := widget.NewButton(i18n.T("Common.Remove"), func() {
 		if remove != nil {
 			remove()
 		}
 	})
 	return container.NewHBox(
-		fixedWidth(rtspEnabledWidth, r.enabledCheck),
-		fixedWidth(rtspShortIDWidth, r.shortIDEntry),
-		fixedWidth(rtspCopyURLWidth, widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copyURL(r.storedShortID) })),
-		fixedWidth(rtspNameWidth, r.nameEntry),
-		fixedWidth(rtspURLWidth, r.urlEntry),
-		fixedWidth(rtspPortWidth, r.portEntry),
-		fixedWidth(rtspTransportWidth, r.transportSelect),
-		fixedWidth(rtspRestartWidth, restartButton),
-		fixedWidth(rtspProbeWidth, probeButton),
-		fixedWidth(rtspRemoveWidth, removeButton),
+		fixedWidth(widths.enabled, r.enabledCheck),
+		fixedWidth(widths.shortID, r.shortIDEntry),
+		fixedWidth(widths.copyURL, widget.NewButtonWithIcon("", theme.ContentCopyIcon(), func() { copyURL(r.storedShortID) })),
+		fixedWidth(widths.name, r.nameEntry),
+		fixedWidth(widths.url, r.urlEntry),
+		fixedWidth(widths.port, r.portEntry),
+		fixedWidth(widths.transport, r.transportSelect),
+		fixedWidth(widths.restart, restartButton),
+		fixedWidth(widths.probe, probeButton),
+		fixedWidth(widths.remove, removeButton),
 	)
 }
 
@@ -573,7 +605,7 @@ func (r *rtspSourceRow) source() (camerascfg.RTSPSource, bool, error) {
 		return camerascfg.RTSPSource{}, true, nil
 	}
 	if urlValue == "" {
-		return camerascfg.RTSPSource{}, false, fmt.Errorf("RTSP URL is required for configured sources")
+		return camerascfg.RTSPSource{}, false, i18n.Error("Cameras.URLRequired")
 	}
 	if err := checkEditedShortID(r.shortIDEntry.Text, r.storedShortID); err != nil {
 		return camerascfg.RTSPSource{}, false, err
@@ -666,7 +698,7 @@ func parseOptionalPort(raw string) (int, error) {
 	}
 	port, err := strconv.Atoi(raw)
 	if err != nil || port < 1 || port > 65535 {
-		return 0, fmt.Errorf("invalid port %q", raw)
+		return 0, i18n.Error("Cameras.InvalidPort", raw)
 	}
 	return port, nil
 }

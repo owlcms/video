@@ -46,6 +46,17 @@ const (
 	alphabet  = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 )
 
+// MaxTokens is the number of viewer tokens that can exist at the same time.
+const MaxTokens = 50
+
+// The errors caused by what the user asked for. The user interface translates them.
+var (
+	ErrInvalidTokenName = errors.New("invalid token name")
+	ErrTooManyTokens    = fmt.Errorf("maximum of %d tokens", MaxTokens)
+	ErrTokenNameExists  = errors.New("token name already exists")
+	ErrTokenNotFound    = errors.New("token not found")
+)
+
 type Viewer struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
@@ -140,7 +151,7 @@ func validate(d fileData) error {
 	if d.Viewer == nil {
 		return nil
 	}
-	if len(d.Viewer.Tokens) > 50 {
+	if len(d.Viewer.Tokens) > MaxTokens {
 		return errors.New("too many viewer tokens")
 	}
 	ids, names, hashes := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -250,7 +261,7 @@ func copyData(d fileData) fileData {
 func (s *Service) AddViewer(name string) (string, Viewer, error) {
 	name = strings.TrimSpace(name)
 	if !validName(name) {
-		return "", Viewer{}, errors.New("invalid token name")
+		return "", Viewer{}, ErrInvalidTokenName
 	}
 	s.mu.Lock()
 	d := copyData(s.data)
@@ -265,14 +276,14 @@ func (s *Service) AddViewer(name string) (string, Viewer, error) {
 	if d.Viewer == nil {
 		d.Viewer = &viewerRecords{}
 	}
-	if len(d.Viewer.Tokens) >= 50 {
+	if len(d.Viewer.Tokens) >= MaxTokens {
 		s.mu.Unlock()
-		return "", Viewer{}, errors.New("maximum of 50 tokens")
+		return "", Viewer{}, ErrTooManyTokens
 	}
 	for _, record := range d.Viewer.Tokens {
 		if strings.EqualFold(record.Name, name) {
 			s.mu.Unlock()
-			return "", Viewer{}, errors.New("token name already exists")
+			return "", Viewer{}, ErrTokenNameExists
 		}
 	}
 	value, record, err := s.newToken(name)
@@ -299,7 +310,7 @@ func (s *Service) RegenerateViewer(id string) (string, Viewer, error) {
 	d := copyData(s.data)
 	if d.Viewer == nil {
 		s.mu.Unlock()
-		return "", Viewer{}, errors.New("token not found")
+		return "", Viewer{}, ErrTokenNotFound
 	}
 	for i, old := range d.Viewer.Tokens {
 		if old.ID == id {
@@ -318,7 +329,7 @@ func (s *Service) RegenerateViewer(id string) (string, Viewer, error) {
 		}
 	}
 	s.mu.Unlock()
-	return "", Viewer{}, errors.New("token not found")
+	return "", Viewer{}, ErrTokenNotFound
 }
 
 func (s *Service) RevokeViewer(id string) error {
@@ -345,7 +356,7 @@ func (s *Service) RevokeViewer(id string) error {
 		}
 	}
 	s.mu.Unlock()
-	return errors.New("token not found")
+	return ErrTokenNotFound
 }
 
 func (s *Service) OpenViewerAccess() error {

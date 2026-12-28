@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -22,6 +21,7 @@ import (
 	"github.com/owlcms/video/internal/cameras"
 	"github.com/owlcms/video/internal/config"
 	"github.com/owlcms/video/internal/httpServer"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/menubar"
 	"github.com/owlcms/video/internal/opendir"
@@ -91,6 +91,9 @@ func main() {
 	}
 
 	os.Setenv("FYNE_TELEMETRY", "0")
+	if err := i18n.TranslateFyne(); err != nil {
+		logging.WarningLogger.Printf("Failed to translate the texts of Fyne: %v", err)
+	}
 	myApp := app.NewWithID("app.owlcms.video")
 	selection, err := resolveSelection(loadModuleSelection(myApp.Preferences()), *enableCameras, *disableCameras, *enableReplays, *disableReplays)
 	if err != nil {
@@ -159,8 +162,8 @@ func main() {
 
 	// Monitoring shows the cameras, with the replays information under them.
 	monitoringContent := container.NewStack()
-	monitoringTab := container.NewTabItem("Monitoring", monitoringContent)
-	configurationTab := container.NewTabItem("Configuration", camerasUI.Configuration)
+	monitoringTab := container.NewTabItem(i18n.T("Main.Monitoring"), monitoringContent)
+	configurationTab := container.NewTabItem(i18n.T("Main.Configuration"), camerasUI.Configuration)
 	tabs := container.NewAppTabs()
 
 	var (
@@ -189,7 +192,7 @@ func main() {
 		}
 	}
 
-	camerasItem = fyne.NewMenuItem("Cameras", func() {
+	camerasItem = fyne.NewMenuItem(i18n.T("Main.Cameras"), func() {
 		selection.cameras = !selection.cameras
 		refreshTabs()
 		saveModuleSelection(myApp.Preferences(), selection)
@@ -201,7 +204,7 @@ func main() {
 			}()
 		}
 	})
-	replaysItem = fyne.NewMenuItem("Replays", func() {
+	replaysItem = fyne.NewMenuItem(i18n.T("Main.Replays"), func() {
 		selection.replays = !selection.replays
 		refreshTabs()
 		saveModuleSelection(myApp.Preferences(), selection)
@@ -224,24 +227,28 @@ func main() {
 		confirmVideoShutdown(window, selection.cameras, replaysAvailable, quit)
 	}
 
+	quitItem := fyne.NewMenuItem(i18n.T("Menu.Quit"), requestQuit)
+	// Otherwise Fyne looks for its own word for Quit, and adds an item that does
+	// not ask for a confirmation when it does not find it.
+	quitItem.IsQuit = true
 	menus := []*fyne.Menu{
-		fyne.NewMenu("File",
-			fyne.NewMenuItem("Open Application Directory", func() {
+		fyne.NewMenu(i18n.T("Menu.File"),
+			fyne.NewMenuItem(i18n.T("Menu.OpenDirectory"), func() {
 				if err := opendir.Open(paths.Root); err != nil {
 					dialog.ShowError(err, window)
 				}
 			}),
 			fyne.NewMenuItemSeparator(),
-			fyne.NewMenuItem("Quit", requestQuit),
+			quitItem,
 		),
-		fyne.NewMenu("Modules", camerasItem, replaysItem),
+		fyne.NewMenu(i18n.T("Menu.Modules"), camerasItem, replaysItem),
 	}
 	menus = append(menus, camerasUI.Menus...)
 	menus = append(menus, replaysUI.Menus...)
-	menus = append(menus, fyne.NewMenu("Help",
-		fyne.NewMenuItem("About", func() {
-			dialog.ShowInformation("About",
-				fmt.Sprintf("OWLCMS Video\nVersion %s", config.GetProgramVersion()), window)
+	menus = append(menus, fyne.NewMenu(i18n.T("Menu.Help"),
+		fyne.NewMenuItem(i18n.T("Menu.About"), func() {
+			dialog.ShowInformation(i18n.T("Menu.About"),
+				i18n.T("About.Version", config.GetProgramVersion()), window)
 		}),
 	))
 
@@ -339,33 +346,26 @@ func resolveSelection(selection moduleSelection, enableCameras, disableCameras, 
 }
 
 func confirmVideoShutdown(window fyne.Window, camerasActive, replaysActive bool, proceed func()) {
-	stopping := make([]string, 0, 2)
-	if camerasActive {
-		stopping = append(stopping, "camera streams")
-	}
-	if replaysActive {
-		stopping = append(stopping, "jury replays and any ongoing recordings")
-	}
-	if len(stopping) == 0 {
+	var message string
+	switch {
+	case camerasActive && replaysActive:
+		message = i18n.T("Exit.CamerasAndReplays")
+	case camerasActive:
+		message = i18n.T("Exit.Cameras")
+	case replaysActive:
+		message = i18n.T("Exit.Replays")
+	default:
 		proceed()
 		return
 	}
 
-	message := fmt.Sprintf("Are you sure you want to exit? This will stop %s.", joinWithAnd(stopping))
-	confirmDialog := dialog.NewConfirm("Confirm Exit", message, func(confirm bool) {
+	confirmDialog := dialog.NewConfirm(i18n.T("Exit.Title"), message, func(confirm bool) {
 		if confirm {
 			logging.InfoLogger.Println("User requested application shutdown")
 			proceed()
 		}
 	}, window)
-	confirmDialog.SetDismissText("Cancel")
-	confirmDialog.SetConfirmText("Exit")
+	confirmDialog.SetDismissText(i18n.T("Common.Cancel"))
+	confirmDialog.SetConfirmText(i18n.T("Exit.Button"))
 	confirmDialog.Show()
-}
-
-func joinWithAnd(values []string) string {
-	if len(values) < 2 {
-		return values[0]
-	}
-	return strings.Join(values[:len(values)-1], ", ") + " and " + values[len(values)-1]
 }

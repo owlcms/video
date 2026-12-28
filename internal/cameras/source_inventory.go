@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2"
 	"github.com/owlcms/video/internal/config"
 	camerascfg "github.com/owlcms/video/internal/config/cameras"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/recording"
 )
@@ -45,9 +46,18 @@ type sourceInventory struct {
 	Active              []sourceSpec
 	ConfigChanged       bool
 	Status              string
-	Errors              []string
+	Errors              []error
 	PendingVerification []string
 	Encoder             *recording.HwEncoder
+}
+
+// errorTexts gives the errors in the language of the user.
+func (inv sourceInventory) errorTexts() []string {
+	texts := make([]string, 0, len(inv.Errors))
+	for _, err := range inv.Errors {
+		texts = append(texts, i18n.Message(err))
+	}
+	return texts
 }
 
 var detectUSBCamerasWithConfigAndProgress = recording.DetectCamerasWithConfigAndProgressFiltered
@@ -168,20 +178,20 @@ func assembleSourceInventory(usbSpecs, rtspSpecs []sourceSpec, encoder *recordin
 
 	if conflicts := detectPortConflicts(active); len(conflicts) > 0 {
 		inv.Errors = append(inv.Errors, conflicts...)
-		inv.Status = "Port conflicts detected. Resolve source output ports before streaming."
+		inv.Status = i18n.T("Inventory.PortConflicts")
 		inv.Active = nil
 		return inv
 	}
 
 	switch {
 	case enabledCount > 0 && len(inv.Active) == 0:
-		inv.Status = "No sources are streaming. Use the Start buttons below to begin streaming."
+		inv.Status = i18n.T("Inventory.NoneStreaming")
 	case len(inv.Active) == 0 && len(inv.RTSP) > 0:
-		inv.Status = "No active sources. Enable an RTSP source or connect a camera."
+		inv.Status = i18n.T("Inventory.NoneActive")
 	case len(inv.Active) == 0:
-		inv.Status = "No enabled camera detected. Enable a camera or add an RTSP source."
+		inv.Status = i18n.T("Inventory.NoneEnabled")
 	default:
-		inv.Status = fmt.Sprintf("%d source(s) ready.", len(inv.Active))
+		inv.Status = i18n.T("Inventory.Ready", len(inv.Active))
 	}
 
 	return inv
@@ -641,7 +651,7 @@ func nextShortID(prefix string, used map[string]struct{}) string {
 	}
 }
 
-func detectPortConflicts(sources []sourceSpec) []string {
+func detectPortConflicts(sources []sourceSpec) []error {
 	byPort := make(map[int][]string)
 	for _, src := range sources {
 		if src.OutputPort <= 0 {
@@ -649,14 +659,14 @@ func detectPortConflicts(sources []sourceSpec) []string {
 		}
 		byPort[src.OutputPort] = append(byPort[src.OutputPort], src.Name)
 	}
-	var conflicts []string
+	var conflicts []error
 	for port, names := range byPort {
 		if len(names) < 2 {
 			continue
 		}
-		conflicts = append(conflicts, fmt.Sprintf("Port %d is assigned to %s", port, strings.Join(names, ", ")))
+		conflicts = append(conflicts, i18n.Error("Cameras.PortConflict", port, strings.Join(names, ", ")))
 	}
-	sort.Strings(conflicts)
+	sort.Slice(conflicts, func(i, j int) bool { return conflicts[i].Error() < conflicts[j].Error() })
 	return conflicts
 }
 
@@ -841,7 +851,7 @@ func probeAndFillRTSPRow(src camerascfg.RTSPSource, onDone func(codec, size stri
 		detected := probeRTSPSource(src)
 		codec := strings.ToLower(strings.TrimSpace(detected.PixFmt))
 		if codec == "unknown" || codec == "" {
-			fyne.Do(func() { onDone("", "-", 0, fmt.Errorf("probe failed or no video stream found")) })
+			fyne.Do(func() { onDone("", "-", 0, i18n.Error("Cameras.NoVideo")) })
 			return
 		}
 		fyne.Do(func() { onDone(codec, detected.Size, detected.Fps, nil) })

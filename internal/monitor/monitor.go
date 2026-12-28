@@ -14,6 +14,7 @@ import (
 	"github.com/owlcms/video/internal/config"
 	"github.com/owlcms/video/internal/config/replays"
 	"github.com/owlcms/video/internal/httpServer"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/recording"
 	"github.com/owlcms/video/internal/state"
@@ -219,7 +220,7 @@ func handleBreak(payload string) {
 	if payload == "GROUP_DONE" {
 		logging.InfoLogger.Println("Session ended")
 		state.CurrentSession = ""                                    // Clear current session
-		httpServer.SendStatus(httpServer.Ready, "No active session") // Update web UI with session state
+		httpServer.SendStatusWithDetails(httpServer.Ready, "No active session", httpServer.StatusAttemptDetails{Label: i18n.T("Status.NoSession")}) // Update web UI with session state
 	}
 }
 

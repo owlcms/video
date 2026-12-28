@@ -66,7 +66,7 @@ func TestDisplayNameOfReplays(t *testing.T) {
 	listVideos := httptest.NewRequest(http.MethodGet, "/?session=3", nil)
 	listFilesHandler(recorder, listVideos)
 	page := recorder.Body.String()
-	if !strings.Contains(page, "SMITH, Kate - SNATCH") || strings.Contains(page, "SMITH, Katherine - SNATCH") {
+	if !strings.Contains(page, "SMITH, Kate - Snatch") || strings.Contains(page, "SMITH, Katherine - Snatch") {
 		t.Fatalf("the page does not show the display name: %s", page)
 	}
 }

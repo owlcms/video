@@ -24,7 +24,7 @@ func (s *Service) ViewerToken(id string) (string, error) {
 			return s.open(record.Encrypted)
 		}
 	}
-	return "", errors.New("token not found")
+	return "", ErrTokenNotFound
 }
 
 // ViewerTokenKept reports whether the value of a named viewer token can be

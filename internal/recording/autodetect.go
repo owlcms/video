@@ -689,7 +689,7 @@ func detectCamerasDarwin(cfg *ffmpeg.Config, progress ProbeProgressFunc, skip fu
 		path = "ffmpeg"
 	}
 	if progress != nil {
-		progress(ProgressMsg(ProgListing, "AVFoundation devices"))
+		progress(ProgressMsg(ProgListing, "AVFoundation"))
 	}
 
 	cmd := CreateHiddenCmd(path, "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "")
@@ -927,7 +927,7 @@ func parseAVFoundationPixelFormat(output string) string {
 // detectCamerasLinux uses v4l2-ctl to detect cameras and their formats
 func detectCamerasLinux(cfg *ffmpeg.Config, progress ProbeProgressFunc, skip func(name, matchKey, attachmentPath string) bool) []DetectedCamera {
 	if progress != nil {
-		progress(ProgressMsg(ProgListing, "V4L2 devices"))
+		progress(ProgressMsg(ProgListing, "V4L2"))
 	}
 	// First get the device list
 	cmd := CreateHiddenCmd("v4l2-ctl", "--list-devices")
@@ -1120,7 +1120,7 @@ func detectCamerasWindows(cfg *ffmpeg.Config, progress ProbeProgressFunc, skip f
 		path = "ffmpeg"
 	}
 	if progress != nil {
-		progress(ProgressMsg(ProgListing, "DirectShow devices"))
+		progress(ProgressMsg(ProgListing, "DirectShow"))
 	}
 
 	// List devices

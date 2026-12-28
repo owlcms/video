@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"github.com/owlcms/video/internal/access"
 	"github.com/owlcms/video/internal/camerabridge"
+	"github.com/owlcms/video/internal/i18n"
 )
 
 // AccessControls connects the Cameras page to the Video access tokens, which
@@ -59,11 +60,11 @@ func manageAccess() {
 func copyBridgeURL(window fyne.Window, shortID string, status func(string)) {
 	id := strings.TrimSpace(shortID)
 	if bridgeRegistry == nil || !bridgeRegistry.Enabled() {
-		status("Cameras are not served to browsers. Tick Serve cameras to browsers, then use Restart Streams.")
+		status(i18n.T("Bridge.NotServed", i18n.T("Bridge.Serve"), i18n.T("Cameras.RestartStreams")))
 		return
 	}
 	if id == "" {
-		status("This camera has no short ID, so it has no browser address.")
+		status(i18n.T("Bridge.NoShortID"))
 		return
 	}
 	state := access.StateOpen
@@ -73,12 +74,12 @@ func copyBridgeURL(window fyne.Window, shortID string, status func(string)) {
 	switch state {
 	case access.StateOpen:
 		window.Clipboard().SetContent(bridgeBaseURL() + camerabridge.PagePath(id))
-		status("Copied the address of camera " + id)
+		status(i18n.T("Bridge.Copied", id))
 	case access.StateUnavailable:
-		status("The token file is unreadable, so nobody can view the cameras. Repair it in Access Tokens....")
+		status(i18n.T("Bridge.TokensUnreadable", i18n.T("Access.Title")))
 		manageAccess()
 	default:
-		status("Access tokens are in use: copy the address of camera " + id + " from the row of the token to use.")
+		status(i18n.T("Bridge.UseTokenRow", id))
 		manageAccess()
 	}
 }

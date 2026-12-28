@@ -1,6 +1,7 @@
 package replays
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -9,12 +10,12 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/owlcms/video/internal/access"
 	"github.com/owlcms/video/internal/camerabridge"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/iputils"
 	"github.com/owlcms/video/internal/logging"
 )
@@ -24,10 +25,10 @@ var refreshAccessDialog func()
 func accessStatusText(service *access.Service) string {
 	state, viewers := service.ViewerState()
 	if state == access.StateUnavailable {
-		return lang.Localize("Access: token file unreadable - all viewers refused")
+		return i18n.T("Access.Status.Unreadable")
 	}
 	if state == access.StateOpen {
-		return lang.Localize("Access: open (no token)")
+		return i18n.T("Access.Status.Open")
 	}
 	count := 0
 	var next time.Time
@@ -40,15 +41,33 @@ func accessStatusText(service *access.Service) string {
 		}
 	}
 	if count == 0 {
-		return lang.Localize("Access: token required - no valid token, all viewers refused")
+		return i18n.T("Access.Status.NoneValid")
 	}
-	return fmt.Sprintf(lang.Localize("Access: token required - %d valid, next expiry %s"),
+	return i18n.T("Access.Status.Valid",
 		count, next.Local().Format(time.DateTime))
+}
+
+// accessErrorText is the text shown for an error of the access service. The
+// errors that are not caused by what the user entered are shown as they are.
+func accessErrorText(err error) string {
+	switch {
+	case errors.Is(err, access.ErrInvalidTokenName):
+		return i18n.T("Access.Error.InvalidName")
+	case errors.Is(err, access.ErrTooManyTokens):
+		return i18n.T("Access.Error.TooMany", access.MaxTokens)
+	case errors.Is(err, access.ErrTokenNameExists):
+		return i18n.T("Access.Error.NameExists")
+	case errors.Is(err, access.ErrTokenNotFound):
+		return i18n.T("Access.Error.NotFound")
+	case errors.Is(err, access.ErrTokenNotKept):
+		return i18n.T("Access.Error.NotKept")
+	}
+	return err.Error()
 }
 
 func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *access.Service) {
 	name := widget.NewEntry()
-	name.SetPlaceHolder(lang.Localize("New token name"))
+	name.SetPlaceHolder(i18n.T("Access.NewName"))
 	rows := container.NewVBox()
 	status := widget.NewLabel("")
 	errorLabel := widget.NewLabel("")
@@ -70,12 +89,12 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 			fyne.Do(func() {
 				busy = false
 				if err != nil {
-					errorLabel.SetText(lang.Localize(err.Error()))
+					errorLabel.SetText(accessErrorText(err))
 				} else {
 					errorLabel.SetText("")
 					if token != "" {
 						name.SetText("")
-						note.SetText(fmt.Sprintf(lang.Localize("%s is ready: use its copy buttons to hand out the token or its links."), viewer.Name))
+						note.SetText(i18n.T("Access.Ready", viewer.Name))
 					}
 				}
 				refresh()
@@ -84,7 +103,7 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 	}
 
 	var addToken func()
-	add := widget.NewButton(lang.Localize("Add"), func() { addToken() })
+	add := widget.NewButton(i18n.T("Access.Add"), func() { addToken() })
 	addToken = func() {
 		tokenName := name.Text
 		confirm := func(ok bool) {
@@ -101,11 +120,11 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 		state, _ := service.ViewerState()
 		switch state {
 		case access.StateOpen:
-			dialog.ShowConfirm(lang.Localize("Enable token access"),
-				lang.Localize("Viewers without a token, including OBS and Tracker, will be refused, for the replays and the cameras."), confirm, window)
+			dialog.ShowConfirm(i18n.T("Access.Enable.Title"),
+				i18n.T("Access.Enable.Message"), confirm, window)
 		case access.StateUnavailable:
-			dialog.ShowConfirm(lang.Localize("Replace unreadable access file"),
-				lang.Localize("The unreadable access file will be replaced and existing tokens will be lost."), confirm, window)
+			dialog.ShowConfirm(i18n.T("Access.Replace.Title"),
+				i18n.T("Access.Replace.Message"), confirm, window)
 		default:
 			confirm(true)
 		}
@@ -119,12 +138,12 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 			viewer := v
 			expiry := viewer.ExpiresAt.Local().Format(time.DateTime)
 			if !time.Now().Before(viewer.ExpiresAt) {
-				expiry = lang.Localize("EXPIRED") + " " + expiry
+				expiry = i18n.T("Access.Expired") + " " + expiry
 			}
 			label := widget.NewLabel(fmt.Sprintf("%s | %s", viewer.Name, expiry))
-			regenerate := widget.NewButton(lang.Localize("Regenerate"), func() {
-				dialog.ShowConfirm(lang.Localize("Regenerate token"),
-					fmt.Sprintf(lang.Localize("%s's current token and browser sessions will stop working."), viewer.Name),
+			regenerate := widget.NewButton(i18n.T("Access.Regenerate"), func() {
+				dialog.ShowConfirm(i18n.T("Access.Regenerate.Title"),
+					i18n.T("Access.Regenerate.Message", viewer.Name),
 					func(ok bool) {
 						if ok {
 							run(func() (string, access.Viewer, error) {
@@ -137,12 +156,12 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 						}
 					}, window)
 			})
-			revoke := widget.NewButton(lang.Localize("Revoke"), func() {
-				message := fmt.Sprintf(lang.Localize("Revoke %s's token?"), viewer.Name)
+			revoke := widget.NewButton(i18n.T("Access.Revoke"), func() {
+				message := i18n.T("Access.Revoke.Message", viewer.Name)
 				if len(viewers) == 1 {
-					message += "\n" + lang.Localize("This is the last token. The replays and the cameras will become accessible without a token.")
+					message += "\n" + i18n.T("Access.Revoke.Last")
 				}
-				dialog.ShowConfirm(lang.Localize("Revoke token"), message, func(ok bool) {
+				dialog.ShowConfirm(i18n.T("Access.Revoke.Title"), message, func(ok bool) {
 					if ok {
 						run(func() (string, access.Viewer, error) {
 							err := service.RevokeViewer(viewer.ID)
@@ -163,7 +182,7 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 					}))
 				}
 			} else {
-				actions.Add(widget.NewLabel(lang.Localize("regenerate to copy")))
+				actions.Add(widget.NewLabel(i18n.T("Access.RegenerateToCopy")))
 			}
 			actions.Add(regenerate)
 			actions.Add(revoke)
@@ -193,7 +212,7 @@ func showAccessDialog(window fyne.Window, cfg *replayscfg.Config, service *acces
 	refresh()
 	content = container.NewVBox(status, rows, note, errorLabel)
 	scroll = container.NewVScroll(content)
-	d := dialog.NewCustom(lang.Localize("Video access tokens"), lang.Localize("Close"), scroll, window)
+	d := dialog.NewCustom(i18n.T("Access.Title"), i18n.T("Common.Close"), scroll, window)
 	d.Resize(fyne.NewSize(1000, 420))
 	d.SetOnClosed(func() { refreshAccessDialog = nil })
 	d.Show()
@@ -223,18 +242,18 @@ type tokenLinkKind struct {
 func tokenLinkKinds(cfg *replayscfg.Config) []tokenLinkKind {
 	q := func(token string) string { return url.Values{"token": []string{token}}.Encode() }
 	kinds := []tokenLinkKind{
-		{lang.Localize("Token"), func(token, _, _ string) string { return token }, lang.Localize("token")},
-		{lang.Localize("Replays"), func(token, lan, _ string) string { return lan + "/?" + q(token) }, lang.Localize("replays address")},
-		{lang.Localize("OBS"), func(token, lan, _ string) string { return lan + "/replay/1?" + q(token) }, lang.Localize("OBS address")},
+		{i18n.T("Access.Copy.Token"), func(token, _, _ string) string { return token }, i18n.T("Access.Copied.Token")},
+		{i18n.T("Access.Copy.Replays"), func(token, lan, _ string) string { return lan + "/?" + q(token) }, i18n.T("Access.Copied.Replays")},
+		{"OBS", func(token, lan, _ string) string { return lan + "/replay/1?" + q(token) }, i18n.T("Access.Copied.OBS")},
 	}
 	if cfg.PublicURL != "" {
-		kinds = append(kinds, tokenLinkKind{lang.Localize("Public"), func(token, _, public string) string { return public + "/?" + q(token) }, lang.Localize("public sign-in address")})
+		kinds = append(kinds, tokenLinkKind{i18n.T("Access.Copy.Public"), func(token, _, public string) string { return public + "/?" + q(token) }, i18n.T("Access.Copied.Public")})
 	}
 	for _, shortID := range cameraShortIDs() {
 		shortID := shortID
 		kinds = append(kinds, tokenLinkKind{shortID, func(token, lan, _ string) string {
 			return lan + camerabridge.PagePath(shortID) + "?" + q(token)
-		}, fmt.Sprintf(lang.Localize("camera %s address"), shortID)})
+		}, i18n.T("Access.Copied.Camera", shortID)})
 	}
 	return kinds
 }
@@ -257,11 +276,11 @@ func copyTokenLink(window fyne.Window, cfg *replayscfg.Config, service *access.S
 		token, err := service.ViewerToken(viewer.ID)
 		fyne.Do(func() {
 			if err != nil {
-				note.SetText(lang.Localize(err.Error()))
+				note.SetText(accessErrorText(err))
 				return
 			}
 			window.Clipboard().SetContent(kind.build(token, lan, public))
-			note.SetText(fmt.Sprintf(lang.Localize("Copied the %s of %s."), kind.what, viewer.Name))
+			note.SetText(i18n.T("Access.Copied", kind.what, viewer.Name))
 		})
 	}()
 }
@@ -287,12 +306,12 @@ func accessDelinquent(service *access.Service) bool {
 // one each; both follow every change.
 func newAccessRow(window fyne.Window, cfg *replayscfg.Config, service *access.Service) fyne.CanvasObject {
 	status := widget.NewLabel("")
-	manage := widget.NewButton(lang.Localize("Access Tokens..."), func() { showAccessDialog(window, cfg, service) })
+	manage := widget.NewButton(i18n.T("Access.Menu"), func() { showAccessDialog(window, cfg, service) })
 	updating := false
 	var require *widget.Check
 	var refresh func()
 
-	require = widget.NewCheck(lang.Localize("Require an access token"), func(wanted bool) {
+	require = widget.NewCheck(i18n.T("Access.Require"), func(wanted bool) {
 		if updating {
 			return
 		}
@@ -303,8 +322,8 @@ func newAccessRow(window fyne.Window, cfg *replayscfg.Config, service *access.Se
 			refresh()
 			return
 		}
-		dialog.ShowConfirm(lang.Localize("Open access"),
-			lang.Localize("All tokens will be deleted. Anyone who can reach the server can view the replays and the cameras."), func(ok bool) {
+		dialog.ShowConfirm(i18n.T("Access.Open.Title"),
+			i18n.T("Access.Open.Message"), func(ok bool) {
 				if !ok {
 					refresh()
 					return

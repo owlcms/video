@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 	"github.com/owlcms/video/internal/config"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 	"github.com/owlcms/video/internal/monitor"
 	"github.com/owlcms/video/internal/recording"
@@ -24,7 +25,6 @@ type startupScanResult struct {
 
 const startupFakeReplayDuration = 2 * time.Second
 const startupFakeReplayTimeout = 10 * time.Second
-const startupCameraProbeSuccessText = "Cameras Module streams: replay sampling test completed."
 
 var runFakeReplayTest = recording.RunFakeReplayTestContext
 
@@ -45,9 +45,9 @@ func mqttBrokerAddressText(broker string) string {
 func startupMQTTProbeSuccessText(broker string) string {
 	address := mqttBrokerAddressText(broker)
 	if address == "" {
-		return "MQTT server found."
+		return i18n.T("Startup.ServerFound")
 	}
-	return fmt.Sprintf("MQTT server found at %s.", address)
+	return i18n.T("Startup.ServerFoundAt", address)
 }
 
 func setStatusLabelText(label *widget.Label, text string, bold bool) {
@@ -88,10 +88,10 @@ func startStartupScans(ctx context.Context, cfg *replayscfg.Config, statusLabel,
 	messages := make([]string, 3)
 	messages[0] = noteText
 	if !config.NoMQTT {
-		messages[1] = "Scanning for owlcms server..."
+		messages[1] = i18n.T("Startup.LookingForServer")
 	}
 	if cfg.Multicast.Enabled && len(cfg.Cameras) > 0 {
-		messages[2] = "Testing Cameras Module streams..."
+		messages[2] = i18n.T("Startup.TestingStreams")
 	}
 	initialMessage := combineStartupMessages(messages...)
 	fyne.Do(func() {
@@ -111,7 +111,7 @@ func startStartupScans(ctx context.Context, cfg *replayscfg.Config, statusLabel,
 				if ctx.Err() != nil {
 					return
 				}
-				setStatusLabelText(statusLabel, "MQTT disabled", false)
+				setStatusLabelText(statusLabel, i18n.T("Startup.MQTTDisabled"), false)
 			})
 			results <- startupScanResult{order: 1, text: ""}
 		} else {
@@ -130,7 +130,7 @@ func startStartupScans(ctx context.Context, cfg *replayscfg.Config, statusLabel,
 						}
 						setStatusLabelText(statusLabel, "", false)
 					})
-					results <- startupScanResult{order: 1, text: fmt.Sprintf("Error: Could not find owlcms server - %v", err)}
+					results <- startupScanResult{order: 1, text: i18n.T("Startup.ServerNotFound", err)}
 					return
 				}
 
@@ -139,7 +139,7 @@ func startStartupScans(ctx context.Context, cfg *replayscfg.Config, statusLabel,
 					if ctx.Err() != nil {
 						return
 					}
-					setStatusLabelText(statusLabel, "Ready", false)
+					setStatusLabelText(statusLabel, i18n.T("Replays.Ready"), false)
 				})
 				results <- startupScanResult{order: 1, text: startupMQTTProbeSuccessText(broker)}
 
@@ -167,7 +167,7 @@ func startStartupScans(ctx context.Context, cfg *replayscfg.Config, statusLabel,
 					return
 				}
 				if len(missing) == 0 {
-					results <- startupScanResult{order: 2, text: startupCameraProbeSuccessText}
+					results <- startupScanResult{order: 2, text: i18n.T("Startup.TestPassed")}
 					return
 				}
 
@@ -234,9 +234,9 @@ func runFakeReplayProbe(ctx context.Context, cameras []config.CameraConfiguratio
 	labelsByPort := loadStartupCameraStreamLabelsByPort()
 	labels := make([]string, len(cameras))
 	for index, camera := range cameras {
-		labels[index] = fmt.Sprintf("camera %d", index+1)
+		labels[index] = i18n.T("Common.Camera", index+1)
 		if port := startupCameraPort(camera); port > 0 {
-			labels[index] = fmt.Sprintf("camera %d (port %d)", index+1, port)
+			labels[index] = i18n.T("Startup.NameAndPort", labels[index], port)
 			if configuredLabel := strings.TrimSpace(labelsByPort[port]); configuredLabel != "" {
 				labels[index] = configuredLabel
 			}
@@ -280,13 +280,13 @@ func formatStartupCameraStreamLabel(stream localCamerasStream) string {
 
 	switch {
 	case name != "" && shortID != "" && !strings.EqualFold(name, shortID):
-		return fmt.Sprintf("%s [%s] (port %d)", name, shortID, stream.OutputPort)
+		return i18n.T("Startup.NameAndPort", name+" ["+shortID+"]", stream.OutputPort)
 	case name != "":
-		return fmt.Sprintf("%s (port %d)", name, stream.OutputPort)
+		return i18n.T("Startup.NameAndPort", name, stream.OutputPort)
 	case shortID != "":
-		return fmt.Sprintf("%s (port %d)", shortID, stream.OutputPort)
+		return i18n.T("Startup.NameAndPort", shortID, stream.OutputPort)
 	default:
-		return fmt.Sprintf("port %d", stream.OutputPort)
+		return i18n.T("Startup.Port", stream.OutputPort)
 	}
 }
 
@@ -294,7 +294,7 @@ func cameraStreamProbeFailureText(missing []string) string {
 	if len(missing) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Error: replay sampling test failed on %s.", strings.Join(missing, ", "))
+	return i18n.T("Startup.TestFailed", strings.Join(missing, ", "))
 }
 
 func startupCameraPort(camera config.CameraConfiguration) int {

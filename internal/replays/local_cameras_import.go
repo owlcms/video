@@ -15,6 +15,7 @@ import (
 	"github.com/owlcms/video/internal/config"
 	camerascfg "github.com/owlcms/video/internal/config/cameras"
 	replayscfg "github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 )
 
 const maxImportedCameraStreams = 4
@@ -327,18 +328,18 @@ func buildCamerasImportPreview(cfg *camerascfg.Config, configPath string, remote
 
 func unicastNotReceivingMessage(preview *localCamerasImportPreview, remoteHost string, acceptLoopback bool) string {
 	if remoteHost == "" {
-		return "Cameras configuration does not allow capturing the replays. Cameras is not unicasting to this machine."
+		return i18n.T("Import.NotUnicasting")
 	}
 	if unchecked, ok := matchLocalUnicastDestination(preview.DisabledDestinations, preview.LocalAddresses, acceptLoopback); ok {
-		return fmt.Sprintf("The Cameras machine (%s) lists this machine (%s) as a unicast destination, but it is unchecked. On the Cameras machine, check %s under Unicast destinations and click Restart.",
-			remoteHost, unchecked, unchecked)
+		return i18n.T("Import.Unchecked",
+			remoteHost, unchecked, i18n.T("Cameras.UnicastDestinations"), i18n.T("Common.Restart"))
 	}
-	destination := "this machine's IP address"
+	destination := i18n.T("Import.ThisMachine")
 	if suggestions := suggestedLocalDestinations(preview.LocalAddresses); len(suggestions) > 0 {
-		destination = strings.Join(suggestions, " or ")
+		destination = strings.Join(suggestions, " / ")
 	}
-	return fmt.Sprintf("The Cameras machine (%s) is not sending its streams to this machine. On the Cameras machine, add %s under Unicast destinations, check it, and click Restart.",
-		remoteHost, destination)
+	return i18n.T("Import.NotSending",
+		remoteHost, destination, i18n.T("Cameras.UnicastDestinations"), i18n.T("Common.Restart"))
 }
 
 // camerasConfigEndpoint builds the Cameras configuration URL; the Video HTTP
@@ -346,7 +347,7 @@ func unicastNotReceivingMessage(preview *localCamerasImportPreview, remoteHost s
 func camerasConfigEndpoint(serverAddress string) (string, error) {
 	address := strings.TrimSpace(serverAddress)
 	if address == "" {
-		return "", fmt.Errorf("enter a Cameras server address")
+		return "", i18n.Error("Import.EnterAddress")
 	}
 	if !strings.Contains(address, "://") {
 		address = "http://" + address
@@ -354,7 +355,7 @@ func camerasConfigEndpoint(serverAddress string) (string, error) {
 
 	parsed, err := neturl.Parse(address)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return "", fmt.Errorf("invalid Cameras server address %q", serverAddress)
+		return "", i18n.Error("Import.InvalidAddress", serverAddress)
 	}
 	if parsed.Port() == "" {
 		parsed.Host = net.JoinHostPort(parsed.Hostname(), strconv.Itoa(defaultVideoHTTPPort))
@@ -373,20 +374,20 @@ func loadRemoteCamerasImportPreview(serverAddress string) (*localCamerasImportPr
 
 	response, err := (&http.Client{Timeout: 5 * time.Second}).Get(endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("fetch cameras configuration from %s: %w", endpoint, err)
+		return nil, i18n.Error("Import.FetchFailed", endpoint, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetch cameras configuration from %s: server returned %s", endpoint, response.Status)
+		return nil, i18n.Error("Import.FetchFailed", endpoint, response.Status)
 	}
 
 	data, err := io.ReadAll(response.Body)
 	if err != nil {
-		return nil, fmt.Errorf("read cameras configuration from %s: %w", endpoint, err)
+		return nil, i18n.Error("Import.FetchFailed", endpoint, err)
 	}
 	cfg, err := camerascfg.LoadConfigFromBytes(data)
 	if err != nil {
-		return nil, fmt.Errorf("read cameras configuration from %s: %w", endpoint, err)
+		return nil, i18n.Error("Import.FetchFailed", endpoint, err)
 	}
 	remoteHost := endpoint
 	if parsed, err := neturl.Parse(endpoint); err == nil {
@@ -398,7 +399,7 @@ func loadRemoteCamerasImportPreview(serverAddress string) (*localCamerasImportPr
 func formatPreviewShortID(shortID string) string {
 	trimmed := strings.TrimSpace(shortID)
 	if trimmed == "" {
-		return "(no short ID)"
+		return i18n.T("Import.NoShortID")
 	}
 	return trimmed
 }

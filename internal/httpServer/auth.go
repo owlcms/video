@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"fyne.io/fyne/v2/lang"
 	"github.com/owlcms/video/internal/access"
 	"github.com/owlcms/video/internal/config/replays"
+	"github.com/owlcms/video/internal/i18n"
 	"github.com/owlcms/video/internal/logging"
 )
 
@@ -40,8 +40,8 @@ func setPageAccess(data *TemplateData, r *http.Request) {
 		data.Protected = true
 		data.AccessName = viewer.Name
 		data.AccessExpires = viewer.ExpiresAt.Local().Format(time.DateTime)
-		data.AccessMessage = fmt.Sprintf(lang.Localize("Signed in as %s, valid until %s"), data.AccessName, data.AccessExpires)
-		data.SignOutLabel = lang.Localize("Sign out")
+		data.AccessMessage = i18n.T("Web.SignedIn", data.AccessName, data.AccessExpires)
+		data.SignOutLabel = i18n.T("Web.SignOut")
 	}
 }
 
@@ -320,8 +320,8 @@ func showTokenPage(w http.ResponseWriter, r *http.Request, failed bool, next str
 		TokenLabel string
 		SignIn     string
 		ErrorText  string
-	}{platform, safeNext(next), failed, lang.Localize("Access token"), lang.Localize("Sign in"),
-		lang.Localize("Token not accepted. It may be wrong or expired.")}); err != nil {
+	}{platform, safeNext(next), failed, i18n.T("Web.AccessToken"), i18n.T("Web.SignIn"),
+		i18n.T("Web.TokenRefused")}); err != nil {
 		logging.ErrorLogger.Printf("Render token page: %v", err)
 	}
 }
